@@ -1,0 +1,110 @@
+package oac4s
+
+import scala.collection.mutable.ListBuffer
+import scala.compiletime.{constValueTuple, summonAll}
+import scala.deriving.Mirror
+
+/** The numeric representation of a metric, reified as a value so pure definitions can carry it. */
+enum ValueKind[A]:
+  case LongKind   extends ValueKind[Long]
+  case DoubleKind extends ValueKind[Double]
+
+  /** Bridges to the backend-specific evidence exposed through [[Primitives]]. */
+  def select[G[_]](p: Primitives[G]): G[A] = this match
+    case LongKind   => p.long
+    case DoubleKind => p.double
+
+/** Mix into an enum to choose the exact string each case is emitted / matched as (default: the case name).
+  * {{{
+  * enum Outcome(val labelValue: String) extends StringValued derives LabelCodec:
+  *   case Ok     extends Outcome("ok")
+  *   case Failed extends Outcome("failed")
+  * }}}
+  */
+trait StringValued:
+  def labelValue: String
+
+/** Encoding of a **closed** set of label values. To keep metric cardinality bounded, the only way to obtain an
+  * instance is `derives LabelCodec` on an enum (or sealed hierarchy) whose cases are all singletons; free-form
+  * strings are deliberately not supported.
+  */
+sealed trait LabelCodec[V]:
+  /** Every value this label can take, in declaration order. */
+  def values: List[V]
+  def encode(value: V): String
+  final def encodedValues: List[String] = values.map(encode)
+
+object LabelCodec:
+  private final class Closed[V](val values: List[V], enc: V => String) extends LabelCodec[V]:
+    def encode(value: V): String = enc(value)
+    private val dupes = encodedValues.groupBy(identity).collect { case (v, vs) if vs.size > 1 => v }
+    require(dupes.isEmpty, s"label values must be unique, duplicated: ${dupes.mkString(", ")}")
+
+  /** Not public API: only reachable through [[derived]]. Public-in-bytecode so the inline expansion can call it. */
+  @scala.annotation.publicInBinary
+  private[oac4s] def closed[V](values: List[V], enc: V => String): LabelCodec[V] = Closed(values, enc)
+
+  /** Encodes each case by its [[StringValued.labelValue]] if defined, otherwise by its name. Fails to compile if
+    * any case has parameters (that would allow unbounded values).
+    */
+  inline def derived[V](using m: Mirror.SumOf[V]): LabelCodec[V] =
+    val values = summonAll[Tuple.Map[m.MirroredElemTypes, ValueOf]].toList
+      .map(_.asInstanceOf[ValueOf[V]].value)
+    val names = constValueTuple[m.MirroredElemLabels].toList.map(_.toString).toVector
+    closed(values, {
+      case s: StringValued => s.labelValue
+      case v               => names(m.ordinal(v))
+    })
+
+/** A label (attribute key) owned by metric `M` whose values have type `V`. `M` is a phantom type, the singleton type
+  * of the owning [[CounterDef]], so labels of one metric cannot be used with another. Only created via
+  * [[CounterDef.label]].
+  */
+final class Label[M, V] private[oac4s] (val key: String)(using val codec: LabelCodec[V]):
+  def :=(value: V): LabelValue[M] = new LabelValue(key, codec.encode(value))
+  override def toString: String  = s"Label($key)"
+
+/** A label key with an encoded value drawn from the label's closed value set. Only created via [[Label.:=]].
+  * (Not a case class: that would expose a public `apply`/`copy` to forge arbitrary values.)
+  */
+final class LabelValue[M] private[oac4s] (val key: String, val value: String):
+  def toPair: (String, String) = key -> value
+  override def equals(other: Any): Boolean = other match
+    case lv: LabelValue[?] => lv.key == key && lv.value == value
+    case _                 => false
+  override def hashCode: Int     = (key, value).##
+  override def toString: String  = s"LabelValue($key,$value)"
+
+/** A pure, backend-independent description of a counter. The same definition is used to create the runtime
+  * instrument (via [[CounterAlgebra.counter]]) and to declare alerts on it.
+  *
+  * {{{
+  * object WebhookHandlerResult extends CounterDef[Long]("billing_service.webhook_handler_result", ValueKind.LongKind):
+  *   val handler = label[Handler]("handler")
+  *   val outcome = label[Outcome]("outcome")
+  * }}}
+  */
+abstract class CounterDef[A](
+    val name: String,
+    val kind: ValueKind[A],
+    val description: Option[String] = None,
+    val unit: Option[String] = None
+):
+  private val registered = ListBuffer.empty[Label[this.type, ?]]
+
+  /** Declares a label whose values come from the closed set `V` (an enum deriving [[LabelCodec]]). */
+  protected final def label[V](key: String)(using LabelCodec[V]): Label[this.type, V] =
+    require(!registered.exists(_.key == key), s"$name: duplicate label '$key'")
+    val l = new Label[this.type, V](key)
+    registered += l
+    l
+
+  /** Labels declared on this metric, in declaration order. */
+  final def labels: List[Label[this.type, ?]] = registered.toList
+
+  /** Upper bound on the number of time series this metric can produce: each label is either absent or one of its
+    * values.
+    */
+  final def maxSeries: BigInt = labels.map(l => BigInt(l.codec.values.size + 1)).product
+
+  override def toString: String = s"CounterDef($name)"

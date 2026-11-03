@@ -1,0 +1,53 @@
+ThisBuild / scalaVersion := "3.9.0"
+ThisBuild / organization := "oac4s"
+
+val otel4sVersion         = "1.1.0"
+val openTelemetryVersion  = "1.64.0" // aligned with otel4s 1.1.0
+val catsEffectVersion     = "3.6.3"
+val munitCatsEffect       = "org.typelevel" %% "munit-cats-effect" % "2.1.0" % Test
+
+lazy val root = (project in file("."))
+  .aggregate(core, otel4s, alerts, alertsTestkit, alertsPrometheus)
+
+lazy val core = project
+
+lazy val otel4s = project
+  .dependsOn(core)
+  .settings(
+    libraryDependencies ++= Seq(
+      "org.typelevel" %% "otel4s-core-metrics"              % otel4sVersion,
+      "org.typelevel" %% "otel4s-oteljava-metrics-testkit"  % otel4sVersion % Test,
+      munitCatsEffect
+    )
+  )
+
+/** Backend-neutral alert model on top of core metric definitions. */
+lazy val alerts = project
+  .dependsOn(core)
+  .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
+
+/** In-memory alert evaluation driven by a manually advanced clock: test alerts without a metrics backend. */
+lazy val alertsTestkit = (project in file("alerts-testkit"))
+  .dependsOn(alerts)
+  .settings(
+    libraryDependencies ++= Seq(
+      "org.typelevel" %% "cats-effect-kernel" % catsEffectVersion,
+      munitCatsEffect
+    )
+  )
+
+/** Renders alerts to Prometheus rule files; e2e-tested against a real Prometheus via Testcontainers. */
+lazy val alertsPrometheus = (project in file("alerts-prometheus"))
+  .dependsOn(alerts, otel4s % "test->compile", alertsTestkit % "test->compile")
+  .settings(
+    libraryDependencies ++= Seq(
+      "io.circe"         %% "circe-yaml"                     % "1.15.0",
+      munitCatsEffect,
+      "com.dimafeng"     %% "testcontainers-scala-munit"     % "0.44.1"              % Test,
+      "org.typelevel"    %% "otel4s-oteljava"                % otel4sVersion         % Test,
+      "io.opentelemetry"  % "opentelemetry-exporter-otlp"    % openTelemetryVersion  % Test,
+      "io.opentelemetry"  % "opentelemetry-sdk-extension-autoconfigure" % openTelemetryVersion % Test,
+      "org.slf4j"         % "slf4j-simple"                   % "2.0.17"              % Test
+    ),
+    Test / fork := true
+  )

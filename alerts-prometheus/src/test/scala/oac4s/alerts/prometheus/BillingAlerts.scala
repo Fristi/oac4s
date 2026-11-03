@@ -1,0 +1,60 @@
+package oac4s.alerts.prometheus
+
+import oac4s.{CounterDef, LabelCodec, StringValued, ValueKind}
+import oac4s.alerts.*
+import scala.concurrent.duration.*
+
+/** Wire value = case name. */
+enum Handler derives LabelCodec:
+  case InvoiceEventHandler, RefundEventHandler
+
+/** Wire value chosen explicitly per case. */
+enum Outcome(val labelValue: String) extends StringValued derives LabelCodec:
+  case Ok     extends Outcome("ok")
+  case Failed extends Outcome("failed")
+
+enum ErrorClass derives LabelCodec:
+  case ConversionErrors, Timeout
+
+/** Shared metric definition: used by application code to emit, and by alert definitions below. */
+object WebhookHandlerResult
+    extends CounterDef[Long](
+      "billing_service.webhook_handler_result",
+      ValueKind.LongKind,
+      Some("Result of webhook handler invocations")
+    ):
+  val handler    = label[Handler]("handler")
+  val outcome    = label[Outcome]("outcome")
+  val errorClass = label[ErrorClass]("error_class")
+
+/** The two alerts from the original CDK config, parameterised by handler for testing. */
+object BillingAlerts:
+  import WebhookHandlerResult.*
+
+  def failureRate(h: Handler, id: String = "invoice-webhook-failure-rate"): Alert =
+    Alert(
+      id = id,
+      description = s"$h failure rate",
+      signal = Signal.ratio(WebhookHandlerResult)(
+        base = handler === h,
+        subset = outcome === Outcome.Failed
+      ),
+      window = 15.minutes,
+      warning = Some(Percent(2)),
+      critical = Percent(5),
+      minEvents = Some(20) // only alert with at least 20 events in the window
+    )
+
+  def conversionErrors(h: Handler, id: String = "invoice-webhook-conversion-errors"): Alert =
+    Alert(
+      id = id,
+      description = s"$h conversion/validation errors",
+      signal = Signal.count(WebhookHandlerResult)(
+        handler === h && outcome === Outcome.Failed && errorClass === ErrorClass.ConversionErrors
+      ),
+      window = 15.minutes,
+      critical = 5
+    )
+
+  val all: List[Alert] =
+    List(failureRate(Handler.InvoiceEventHandler), conversionErrors(Handler.InvoiceEventHandler))
