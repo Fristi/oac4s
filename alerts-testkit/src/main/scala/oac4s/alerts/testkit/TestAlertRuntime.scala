@@ -60,14 +60,17 @@ object TestAlertRuntime:
       history: Vector[Transition]
   )
 
+  /** Fails with `IllegalArgumentException` on duplicate alert ids or a non-positive `evaluationInterval`. */
   def manual[F[_]: Sync](alerts: List[Alert], evaluationInterval: FiniteDuration = 1.minute): F[TestAlertRuntime[F]] =
-    Sync[F].defer {
-      val dupes = alerts.groupBy(_.id).collect { case (id, as) if as.size > 1 => id }
-      require(dupes.isEmpty, s"duplicate alert ids: ${dupes.mkString(", ")}")
-      require(evaluationInterval > Duration.Zero, "evaluationInterval must be positive")
+    val dupes  = alerts.groupBy(_.id).collect { case (id, as) if as.size > 1 => id }
+    val errors = List(
+      Option.when(dupes.nonEmpty)(s"duplicate alert ids: ${dupes.mkString(", ")}"),
+      Option.when(evaluationInterval <= Duration.Zero)(s"evaluationInterval must be positive, got $evaluationInterval")
+    ).flatten
+    if errors.nonEmpty then Sync[F].raiseError(IllegalArgumentException(errors.mkString("; ")))
+    else
       val initial = alerts.flatMap(a => a.thresholds.map((sev, _) => (a.id, sev) -> AlertState.Inactive)).toMap
       Ref.of[F, State](State(Duration.Zero, Map.empty, initial, Vector.empty)).map(new Impl(alerts, evaluationInterval, _))
-    }
 
   private final class Impl[F[_]: Sync](alerts: List[Alert], interval: FiniteDuration, ref: Ref[F, State])
       extends TestAlertRuntime[F]:
@@ -116,11 +119,10 @@ object TestAlertRuntime:
       }
 
     private def next(cur: AlertState, holds: Boolean, pendingFor: Option[FiniteDuration], at: FiniteDuration): AlertState =
-      import AlertState.*
-      if !holds then Inactive
+      if !holds then AlertState.Inactive
       else
         val forDur = pendingFor.getOrElse(Duration.Zero)
         cur match
-          case Inactive    => if forDur <= Duration.Zero then Firing(at) else Pending(at)
-          case Pending(t0) => if at - t0 >= forDur then Firing(at) else cur
-          case Firing(_)   => cur
+          case AlertState.Inactive    => if forDur <= Duration.Zero then AlertState.Firing(at) else AlertState.Pending(at)
+          case AlertState.Pending(t0) => if at - t0 >= forDur then AlertState.Firing(at) else cur
+          case AlertState.Firing(_)   => cur

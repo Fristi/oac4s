@@ -39,21 +39,19 @@ object WebhookHandlerResult
   val handler = label[Handler]("handler")
   val outcome = label[Outcome]("outcome")
 
-import WebhookHandlerResult.*
-
 // Emit (any CounterAlgebra backend)
 for
   ctr <- alg.counter(WebhookHandlerResult)
-  _   <- alg.inc(ctr, handler := Handler.InvoiceEventHandler, outcome := Outcome.Ok)
+  _   <- alg.inc(ctr, WebhookHandlerResult.handler := Handler.InvoiceEventHandler, WebhookHandlerResult.outcome := Outcome.Ok)
 yield ()
 
 // Alert on the same definition
-val failureRate = Alert(
+val failureRate = Alert.Ratio.unsafeFrom( // or Alert.Ratio.from(...): Either[String, Alert.Ratio]
   id          = "invoice-webhook-failure-rate",
   description = "Invoice webhook failure rate",
   signal      = Signal.ratio(WebhookHandlerResult)(
-                  base   = handler === Handler.InvoiceEventHandler,
-                  subset = outcome === Outcome.Failed),
+                  base   = WebhookHandlerResult.handler === Handler.InvoiceEventHandler,
+                  subset = WebhookHandlerResult.outcome === Outcome.Failed),
   window      = 15.minutes,
   warning     = Some(Percent(2)),   // ratio thresholds are compile-time checked Percents
   critical    = Percent(5),
@@ -61,8 +59,10 @@ val failureRate = Alert(
 )
 ```
 
-The alert model supports `Count` and `Ratio` signals, `===` / `=!=` / `in` / `&&` filters, warning and critical
-thresholds, `Above` / `Below` comparators, `minEvents` and `pendingFor`.
+An `Alert` is either an `Alert.Count` (raw-count thresholds) or an `Alert.Ratio` (`Percent` thresholds, plus an
+optional `minEvents` cutoff). Both support `===` / `=!=` / `in` / `&&` filters, warning and critical thresholds,
+`Above` / `Below` comparators and `pendingFor`. Alerts are only built through validating factories: `from`
+returns an `Either`, and `unsafeFrom` throws for statically known definitions.
 
 ## Modules
 
@@ -96,7 +96,8 @@ for
   rt  <- TestAlertRuntime.manual[IO](List(failureRate))
   alg  = TestCounterAlgebra[IO](rt.recorder)
   ctr <- alg.counter(WebhookHandlerResult)
-  _   <- alg.add(ctr, 30L, handler := Handler.InvoiceEventHandler, outcome := Outcome.Failed)
+  _   <- alg.add(ctr, 30L, WebhookHandlerResult.handler := Handler.InvoiceEventHandler,
+                         WebhookHandlerResult.outcome := Outcome.Failed)
   _   <- rt.advance(1.minute)
   f   <- rt.firing   // Set(("invoice-webhook-failure-rate", Critical), (..., Warning))
 yield ...

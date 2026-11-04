@@ -41,9 +41,8 @@ class PrometheusRendererSuite extends munit.FunSuite:
     )
 
   test("label values are escaped"):
-    import Weird.*
-    assertEquals(PromQL.matchers(odd === Odd.Quoted), """odd="a\"b\\c"""")
-    assertEquals(PromQL.matchers(odd.in(Odd.Dotted, Odd.Plain)), """odd=~"a\\.b|c"""")
+    assertEquals(PromQL.matchers(Weird.odd === Odd.Quoted), """odd="a\"b\\c"""")
+    assertEquals(PromQL.matchers(Weird.odd.in(Odd.Dotted, Odd.Plain)), """odd=~"a\\.b|c"""")
     assertEquals(PromQL.matchers(WebhookHandlerResult.outcome =!= Outcome.Ok), """outcome!="ok"""")
 
   test("durations"):

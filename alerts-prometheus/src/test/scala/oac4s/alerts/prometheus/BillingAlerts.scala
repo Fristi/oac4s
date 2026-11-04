@@ -29,15 +29,13 @@ object WebhookHandlerResult
 
 /** The two alerts from the original CDK config, parameterised by handler for testing. */
 object BillingAlerts:
-  import WebhookHandlerResult.*
-
   def failureRate(h: Handler, id: String = "invoice-webhook-failure-rate"): Alert =
-    Alert(
+    Alert.Ratio.unsafeFrom(
       id = id,
       description = s"$h failure rate",
       signal = Signal.ratio(WebhookHandlerResult)(
-        base = handler === h,
-        subset = outcome === Outcome.Failed
+        base = WebhookHandlerResult.handler === h,
+        subset = WebhookHandlerResult.outcome === Outcome.Failed
       ),
       window = 15.minutes,
       warning = Some(Percent(2)),
@@ -46,11 +44,13 @@ object BillingAlerts:
     )
 
   def conversionErrors(h: Handler, id: String = "invoice-webhook-conversion-errors"): Alert =
-    Alert(
+    Alert.Count.unsafeFrom(
       id = id,
       description = s"$h conversion/validation errors",
       signal = Signal.count(WebhookHandlerResult)(
-        handler === h && outcome === Outcome.Failed && errorClass === ErrorClass.ConversionErrors
+        WebhookHandlerResult.handler === h &&
+          WebhookHandlerResult.outcome === Outcome.Failed &&
+          WebhookHandlerResult.errorClass === ErrorClass.ConversionErrors
       ),
       window = 15.minutes,
       critical = 5

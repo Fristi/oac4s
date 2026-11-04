@@ -96,9 +96,12 @@ object PromQL:
       case Comparator.Above => ">"
       case Comparator.Below => "<"
     val cond = s"${signal(alert.signal, alert.window)} $op ${num(threshold)}"
-    alert.minEvents.fold(cond) { n =>
-      s"($cond) and on() (${increase(alert.signal.metric, alert.signal.volume, alert.window)} >= $n)"
-    }
+    alert match
+      case r: Alert.Ratio =>
+        r.minEvents.fold(cond) { n =>
+          s"($cond) and on() (${increase(r.signal.metric, r.signal.base, r.window)} >= $n)"
+        }
+      case _: Alert.Count => cond
 
 /** Renders alerts as a Prometheus rule file (also loadable by Grafana Mimir / Grafana Cloud rulers). */
 object PrometheusRenderer extends AlertRenderer[String]:

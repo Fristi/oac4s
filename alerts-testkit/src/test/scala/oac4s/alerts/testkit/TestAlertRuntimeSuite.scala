@@ -23,36 +23,34 @@ object OtherJobs extends CounterDef[Long]("other_jobs", ValueKind.LongKind):
 object Heartbeats extends CounterDef[Long]("heartbeats", ValueKind.LongKind)
 
 object JobAlerts:
-  import Jobs.*
-
-  val fatal = Alert(
+  val fatal = Alert.Count.unsafeFrom(
     id = "fatal-jobs",
     description = "fatal job failures",
-    signal = Signal.count(Jobs)(result === Result.Failed && failure === Kind.Fatal),
+    signal = Signal.count(Jobs)(Jobs.result === Result.Failed && Jobs.failure === Kind.Fatal),
     window = 10.minutes,
     critical = 5
   )
 
-  val failureRate = Alert(
+  val failureRate = Alert.Ratio.unsafeFrom(
     id = "job-failure-rate",
     description = "job failure rate",
-    signal = Signal.ratio(Jobs)(base = Filter.All(), subset = result === Result.Failed),
+    signal = Signal.ratio(Jobs)(base = Filter.All(), subset = Jobs.result === Result.Failed),
     window = 10.minutes,
     warning = Some(Percent(10)),
     critical = Percent(50),
     minEvents = Some(20)
   )
 
-  val sustained = Alert(
+  val sustained = Alert.Count.unsafeFrom(
     id = "sustained-failures",
     description = "failures for a while",
-    signal = Signal.count(Jobs)(result === Result.Failed),
+    signal = Signal.count(Jobs)(Jobs.result === Result.Failed),
     window = 5.minutes,
     critical = 0,
     pendingFor = Some(3.minutes)
   )
 
-  val noHeartbeat = Alert(
+  val noHeartbeat = Alert.Count.unsafeFrom(
     id = "no-heartbeat",
     description = "heartbeats stopped",
     signal = Signal.count(Heartbeats)(Filter.All()),
@@ -62,12 +60,9 @@ object JobAlerts:
   )
 
 class TestAlertRuntimeSuite extends CatsEffectSuite:
-  import Jobs.*
-  import JobAlerts.*
-
-  private val ok     = List(result := Result.Ok)
-  private val fatalF = List(result := Result.Failed, failure := Kind.Fatal)
-  private val trans  = List(result := Result.Failed, failure := Kind.Transient)
+  private val ok     = List(Jobs.result := Result.Ok)
+  private val fatalF = List(Jobs.result := Result.Failed, Jobs.failure := Kind.Fatal)
+  private val trans  = List(Jobs.result := Result.Failed, Jobs.failure := Kind.Transient)
 
   private def setup(alerts: Alert*) =
     for
@@ -78,7 +73,7 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
 
   test("count alert fires above the threshold and resolves once events leave the window"):
     for
-      (rt, alg, jobs) <- setup(fatal)
+      (rt, alg, jobs) <- setup(JobAlerts.fatal)
       _  <- alg.add(jobs, 5L, fatalF*)
       _  <- rt.advance(1.minute)
       f0 <- rt.firing
@@ -88,20 +83,20 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
       _  <- rt.advance(8.minutes) // t=10m: first batch (t=0) drops out of (0, 10m]
       f2 <- rt.firing
       _  <- rt.advance(1.minute) // t=11m: second batch (t=1m) drops out too
-      v  <- rt.value(fatal)
+      v  <- rt.value(JobAlerts.fatal)
       h  <- rt.history
     yield
       assertEquals(f0, Set.empty, "5 is not above 5")
-      assertEquals(f1, Set(fatal.id -> Severity.Critical))
+      assertEquals(f1, Set(JobAlerts.fatal.id -> Severity.Critical))
       assertEquals(f2, Set.empty)
       assertEquals(v, Some(0.0))
       assertEquals(h.map(t => (t.at, t.to)), List(2.minutes -> AlertState.Firing(2.minutes), 10.minutes -> AlertState.Inactive))
 
   test("ratio alert respects minEvents and does not fire without a base"):
     for
-      (rt, alg, jobs) <- setup(failureRate)
+      (rt, alg, jobs) <- setup(JobAlerts.failureRate)
       _  <- rt.advance(1.minute)
-      v0 <- rt.value(failureRate)
+      v0 <- rt.value(JobAlerts.failureRate)
       _  <- alg.add(jobs, 5L, trans*) // 100% failures, but only 5 events
       _  <- rt.advance(1.minute)
       f0 <- rt.firing
@@ -114,12 +109,12 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
     yield
       assertEquals(v0, None)
       assertEquals(f0, Set.empty)
-      assertEquals(f1, Set(failureRate.id -> Severity.Warning))
-      assertEquals(f2, Set(failureRate.id -> Severity.Warning, failureRate.id -> Severity.Critical))
+      assertEquals(f1, Set(JobAlerts.failureRate.id -> Severity.Warning))
+      assertEquals(f2, Set(JobAlerts.failureRate.id -> Severity.Warning, JobAlerts.failureRate.id -> Severity.Critical))
 
   test("pendingFor: pending until the duration has elapsed, then firing, then resolved"):
     for
-      (rt, alg, jobs) <- setup(sustained)
+      (rt, alg, jobs) <- setup(JobAlerts.sustained)
       _ <- alg.add(jobs, 1L, trans*)
       _ <- rt.advance(2.minutes) // pending since 1m
       s <- rt.states
@@ -127,7 +122,7 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
       f <- rt.firing
       h <- rt.history
     yield
-      assertEquals(s, Map((sustained.id, Severity.Critical) -> AlertState.Pending(1.minute)))
+      assertEquals(s, Map((JobAlerts.sustained.id, Severity.Critical) -> AlertState.Pending(1.minute)))
       assertEquals(f, Set.empty)
       assertEquals(
         h.map(t => (t.at, t.to)),
@@ -139,8 +134,16 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
       )
 
   test("pendingFor: a spike shorter than pendingFor never fires"):
+    val shortWindow = Alert.Count.unsafeFrom(
+      id = "short-window",
+      description = "failures in a 1-minute window",
+      signal = Signal.count(Jobs)(Jobs.result === Result.Failed),
+      window = 1.minute,
+      critical = 0,
+      pendingFor = Some(3.minutes)
+    )
     for
-      rt  <- TestAlertRuntime.manual[IO](List(sustained.copy(window = 1.minute)))
+      rt  <- TestAlertRuntime.manual[IO](List(shortWindow))
       alg  = TestCounterAlgebra[IO](rt.recorder)
       c   <- alg.counter(Jobs)
       _   <- rt.advance(30.seconds)
@@ -151,7 +154,7 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
 
   test("Below with no data fires (no data counts as zero)"):
     for
-      rt  <- TestAlertRuntime.manual[IO](List(noHeartbeat))
+      rt  <- TestAlertRuntime.manual[IO](List(JobAlerts.noHeartbeat))
       alg  = TestCounterAlgebra[IO](rt.recorder)
       hb  <- alg.counter(Heartbeats)
       _   <- rt.advance(1.minute)
@@ -160,12 +163,12 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
       _   <- rt.advance(1.minute)
       f1  <- rt.firing
     yield
-      assertEquals(f0, Set(noHeartbeat.id -> Severity.Critical))
+      assertEquals(f0, Set(JobAlerts.noHeartbeat.id -> Severity.Critical))
       assertEquals(f1, Set.empty)
 
   test("NotEq matches series where the label is absent; In matches any listed value"):
-    val notFatal = Alert("not-fatal", "x", Signal.count(Jobs)(failure =!= Kind.Fatal), 5.minutes, critical = 2)
-    val anyKind  = Alert("any-kind", "x", Signal.count(Jobs)(failure.in(Kind.Fatal, Kind.Transient)), 5.minutes, critical = 2)
+    val notFatal = Alert.Count.unsafeFrom("not-fatal", "x", Signal.count(Jobs)(Jobs.failure =!= Kind.Fatal), 5.minutes, critical = 2)
+    val anyKind  = Alert.Count.unsafeFrom("any-kind", "x", Signal.count(Jobs)(Jobs.failure.in(Kind.Fatal, Kind.Transient)), 5.minutes, critical = 2)
     for
       (rt, alg, jobs) <- setup(notFatal, anyKind)
       _ <- alg.add(jobs, 3L, ok*) // no `kind` label at all
@@ -179,7 +182,7 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
 
   test("samples are only seen by the next evaluation tick, and ticks align to the interval"):
     for
-      (rt, alg, jobs) <- setup(fatal)
+      (rt, alg, jobs) <- setup(JobAlerts.fatal)
       _  <- rt.advance(30.seconds) // no tick yet
       _  <- alg.add(jobs, 10L, fatalF*)
       f0 <- rt.firing
@@ -188,19 +191,21 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
       n  <- rt.now
     yield
       assertEquals(f0, Set.empty)
-      assertEquals(f1, Set(fatal.id -> Severity.Critical))
+      assertEquals(f1, Set(JobAlerts.fatal.id -> Severity.Critical))
       assertEquals(n, 1.minute)
 
   test("invalid input is rejected"):
     for
-      (rt, alg, jobs) <- setup(fatal)
+      (rt, alg, jobs) <- setup(JobAlerts.fatal)
       neg  <- alg.add(jobs, -1L, ok*).attempt
       back <- rt.advance((-1).second).attempt
-      dup  <- TestAlertRuntime.manual[IO](List(fatal, fatal)).attempt
+      dup  <- TestAlertRuntime.manual[IO](List(JobAlerts.fatal, JobAlerts.fatal)).attempt
+      ivl  <- TestAlertRuntime.manual[IO](List(JobAlerts.fatal), evaluationInterval = Duration.Zero).attempt
     yield
       assert(neg.left.exists(_.isInstanceOf[IllegalArgumentException]), neg)
       assert(back.isLeft)
-      assert(dup.isLeft)
+      assert(dup.left.exists(_.getMessage.contains("duplicate alert ids: fatal-jobs")), dup)
+      assert(ivl.left.exists(_.isInstanceOf[IllegalArgumentException]), ivl)
 
   test("counters only accept labels of their own definition"):
     // Control: the same shape with the counter's own label compiles.
@@ -216,7 +221,7 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
   test("runs synchronously in SyncIO"):
     val prog =
       for
-        rt  <- TestAlertRuntime.manual[SyncIO](List(fatal))
+        rt  <- TestAlertRuntime.manual[SyncIO](List(JobAlerts.fatal))
         alg  = TestCounterAlgebra[SyncIO](rt.recorder)
         c   <- alg.counter(Jobs)
         _   <- alg.add(c, 6L, fatalF*)
@@ -224,4 +229,4 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
         f   <- rt.firing
       yield f
     val got: Set[(String, Severity)] = prog.unsafeRunSync()
-    assertEquals(got, Set(fatal.id -> Severity.Critical))
+    assertEquals(got, Set(JobAlerts.fatal.id -> Severity.Critical))

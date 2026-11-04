@@ -16,7 +16,7 @@ final case class SeriesKey(metric: String, labels: Map[String, String])
   *   - `increase` is the exact sum of deltas with `at - window < t <= at`
   *   - `Count` with no data is 0 (`or vector(0)`)
   *   - `Ratio` with an empty base has no value (division by zero / empty vector), so it never fires
-  *   - `minEvents` requires `increase(volume) >= n`
+  *   - `minEvents` (ratios only) requires `increase(base) >= n`
   */
 object Evaluator:
   type Series = Map[SeriesKey, Vector[Sample]]
@@ -51,6 +51,8 @@ object Evaluator:
         case Comparator.Above => v > threshold
         case Comparator.Below => v < threshold
     }
-    crossed && alert.minEvents.forall { n =>
-      increase(series, alert.signal.metric, alert.signal.volume, alert.window, at) >= n
-    }
+    val enoughEvents = alert match
+      case r: Alert.Ratio =>
+        r.minEvents.forall(n => increase(series, r.signal.metric, r.signal.base, r.window, at) >= n)
+      case _: Alert.Count => true
+    crossed && enoughEvents

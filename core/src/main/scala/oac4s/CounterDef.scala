@@ -35,14 +35,25 @@ sealed trait LabelCodec[V]:
   final def encodedValues: List[String] = values.map(encode)
 
 object LabelCodec:
-  private final class Closed[V](val values: List[V], enc: V => String) extends LabelCodec[V]:
+  private final class Closed[V] private (val values: List[V], enc: V => String) extends LabelCodec[V]:
     def encode(value: V): String = enc(value)
-    private val dupes = encodedValues.groupBy(identity).collect { case (v, vs) if vs.size > 1 => v }
-    require(dupes.isEmpty, s"label values must be unique, duplicated: ${dupes.mkString(", ")}")
 
-  /** Not public API: only reachable through [[derived]]. Public-in-bytecode so the inline expansion can call it. */
+  private object Closed:
+    def from[V](values: List[V], enc: V => String): Either[String, LabelCodec[V]] =
+      val dupes = values.map(enc).groupBy(identity).collect { case (v, vs) if vs.size > 1 => v }
+      Either.cond(
+        dupes.isEmpty,
+        new Closed(values, enc),
+        s"label values must be unique, duplicated: ${dupes.mkString(", ")}"
+      )
+
+  /** Not public API: only reachable through [[derived]]. Public-in-bytecode so the inline expansion can call it.
+    * Throws `IllegalArgumentException` on duplicate encoded values, since a `derives` clause has no way to report
+    * an error value.
+    */
   @scala.annotation.publicInBinary
-  private[oac4s] def closed[V](values: List[V], enc: V => String): LabelCodec[V] = Closed(values, enc)
+  private[oac4s] def closed[V](values: List[V], enc: V => String): LabelCodec[V] =
+    Closed.from(values, enc).fold(e => throw IllegalArgumentException(e), identity)
 
   /** Encodes each case by its [[StringValued.labelValue]] if defined, otherwise by its name. Fails to compile if
     * any case has parameters (that would allow unbounded values).

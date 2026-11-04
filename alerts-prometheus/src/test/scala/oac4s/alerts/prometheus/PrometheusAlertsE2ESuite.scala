@@ -42,11 +42,25 @@ class PrometheusAlertsE2ESuite extends CatsEffectSuite:
     BillingAlerts.failureRate(Handler.RefundEventHandler, id = "refund-webhook-failure-rate")
   )
 
-  private val W      = WebhookHandlerResult
-  private val invOk  = List(W.handler := Handler.InvoiceEventHandler, W.outcome := Outcome.Ok)
-  private val invErr = List(W.handler := Handler.InvoiceEventHandler, W.outcome := Outcome.Failed, W.errorClass := ErrorClass.ConversionErrors)
-  private val invOth = List(W.handler := Handler.InvoiceEventHandler, W.outcome := Outcome.Failed, W.errorClass := ErrorClass.Timeout)
-  private val refErr = List(W.handler := Handler.RefundEventHandler, W.outcome := Outcome.Failed, W.errorClass := ErrorClass.Timeout)
+  private val invOk = List(
+    WebhookHandlerResult.handler := Handler.InvoiceEventHandler,
+    WebhookHandlerResult.outcome := Outcome.Ok
+  )
+  private val invErr = List(
+    WebhookHandlerResult.handler    := Handler.InvoiceEventHandler,
+    WebhookHandlerResult.outcome    := Outcome.Failed,
+    WebhookHandlerResult.errorClass := ErrorClass.ConversionErrors
+  )
+  private val invOth = List(
+    WebhookHandlerResult.handler    := Handler.InvoiceEventHandler,
+    WebhookHandlerResult.outcome    := Outcome.Failed,
+    WebhookHandlerResult.errorClass := ErrorClass.Timeout
+  )
+  private val refErr = List(
+    WebhookHandlerResult.handler    := Handler.RefundEventHandler,
+    WebhookHandlerResult.outcome    := Outcome.Failed,
+    WebhookHandlerResult.errorClass := ErrorClass.Timeout
+  )
   private val sets   = List(invOk, invErr, invOth, refErr)
 
   private val expected = Set(

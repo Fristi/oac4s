@@ -28,8 +28,7 @@ class FilterSuite extends munit.FunSuite:
     assertEquals(Orders.labels.map(_.key), List("status", "channel"))
 
   test("filters flatten to atoms with encoded values"):
-    import Orders.*
-    val f = status === Status.Failed && channel =!= Channel.Web && Filter.All()
+    val f = Orders.status === Status.Failed && Orders.channel =!= Channel.Web && Filter.All()
     assertEquals(f.atoms.map(_.toString), List("Eq(LabelValue(status,failed))", "NotEq(LabelValue(channel,Web))"))
 
   test("StringValued enums use their explicit value, plain enums use the case name"):
@@ -44,11 +43,11 @@ class FilterSuite extends munit.FunSuite:
     assertEquals(Payments.maxSeries, BigInt(3))
 
   test("thresholds are ordered warning then critical"):
-    val a = Alert("x", "x", Signal.count(Orders)(Orders.status === Status.Failed), 5.minutes, critical = 10, warning = Some(5))
+    val a = Alert.Count.unsafeFrom("x", "x", Signal.count(Orders)(Orders.status === Status.Failed), 5.minutes, critical = 10, warning = Some(5))
     assertEquals(a.thresholds, List(Severity.Warning -> 5.0, Severity.Critical -> 10.0))
 
   test("ratio thresholds are percentages, exposed as fractions"):
-    val a = Alert(
+    val a = Alert.Ratio.unsafeFrom(
       "x", "x", Signal.ratio(Orders)(Filter.All(), Orders.status === Status.Failed), 5.minutes,
       critical = Percent(5), warning = Some(Percent(2))
     )
@@ -65,9 +64,31 @@ class FilterSuite extends munit.FunSuite:
     assert(Percent.from(-1).isLeft)
 
   test("ratio alerts reject raw doubles and count alerts reject percentages"):
-    assert(compileErrors("""Alert("x", "x", Signal.ratio(Orders)(Filter.All(), Filter.All()), 5.minutes, critical = 0.05)""").nonEmpty)
-    assert(compileErrors("""Alert("x", "x", Signal.count(Orders)(Filter.All()), 5.minutes, critical = Percent(5))""").nonEmpty)
-    assertEquals(compileErrors("""Alert("x", "x", Signal.ratio(Orders)(Filter.All(), Filter.All()), 5.minutes, critical = Percent(5))"""), "")
+    assert(compileErrors("""Alert.Ratio.unsafeFrom("x", "x", Signal.ratio(Orders)(Filter.All(), Filter.All()), 5.minutes, critical = 0.05)""").nonEmpty)
+    assert(compileErrors("""Alert.Count.unsafeFrom("x", "x", Signal.count(Orders)(Filter.All()), 5.minutes, critical = Percent(5))""").nonEmpty)
+    assertEquals(compileErrors("""Alert.Ratio.unsafeFrom("x", "x", Signal.ratio(Orders)(Filter.All(), Filter.All()), 5.minutes, critical = Percent(5))"""), "")
+
+  test("from validates at runtime, unsafeFrom throws"):
+    val sig = Signal.count(Orders)(Filter.All())
+    assert(Alert.Count.from("x", "x", sig, 5.minutes, critical = 1).isRight)
+    val bad = Alert.Count.from("", "x", sig, Duration.Zero, critical = Double.NaN, pendingFor = Some(-1.second))
+    assertEquals(
+      bad.left.map(_.split("; ").length),
+      Left(4),
+      bad
+    )
+    val ratio = Signal.ratio(Orders)(Filter.All(), Orders.status === Status.Failed)
+    assert(Alert.Ratio.from("x", "x", ratio, 5.minutes, critical = Percent(5), minEvents = Some(0)).isLeft)
+    intercept[IllegalArgumentException](Alert.Count.unsafeFrom("x", "x", sig, 0.seconds, critical = 1))
+
+  test("alerts cannot bypass validation"):
+    assert(compileErrors("""new Alert.Count("x", "x", Signal.count(Orders)(Filter.All()), 0.seconds, 1, None, Comparator.Above, None, Map.empty)""").nonEmpty)
+    assert(compileErrors("""Alert.Count.unsafeFrom("x", "x", Signal.count(Orders)(Filter.All()), 5.minutes, critical = 1).copy(window = 0.seconds)""").nonEmpty)
+    assert(compileErrors("""Signal.Count(Orders, Payments.provider === Provider.Stripe)""").nonEmpty)
+
+  test("minEvents only exists on ratio alerts, and signals must match the alert kind"):
+    assert(compileErrors("""Alert.Count.unsafeFrom("x", "x", Signal.count(Orders)(Filter.All()), 5.minutes, critical = 1, minEvents = Some(5))""").nonEmpty)
+    assert(compileErrors("""Alert.Ratio.unsafeFrom("x", "x", Signal.count(Orders)(Filter.All()), 5.minutes, critical = Percent(5))""").nonEmpty)
 
   test("labels of another metric do not compile"):
     val errors = compileErrors("Signal.count(Orders)(Payments.provider === Provider.Stripe)")
