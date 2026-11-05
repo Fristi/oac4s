@@ -4,15 +4,45 @@ import scala.collection.mutable.ListBuffer
 import scala.compiletime.{constValueTuple, summonAll}
 import scala.deriving.Mirror
 
-/** The numeric representation of a metric, reified as a value so pure definitions can carry it. */
+/** The numeric representation of a metric, reified as a value so pure definitions can carry it.
+  *
+  * Backends only understand `Long` and `Double`. A richer type is mapped onto one of them with [[contramap]], and can
+  * carry its OpenTelemetry unit with [[withUnit]]:
+  * {{{
+  * final case class Bytes(n: Long)
+  * val BytesKind: ValueKind[Bytes] = ValueKind.LongKind.contramap[Bytes](_.n).withUnit("By")
+  * }}}
+  * The `squants` and `coulomb` modules provide ready-made kinds for physical quantities.
+  */
 enum ValueKind[A]:
   case LongKind   extends ValueKind[Long]
   case DoubleKind extends ValueKind[Double]
 
+  /** Values of `A` recorded as `B` (ultimately a primitive) after applying `f`. Build with [[contramap]]. */
+  case Contramap[A, B](base: ValueKind[B], f: A => B, otelUnit: Option[String]) extends ValueKind[A]
+
+  /** The OpenTelemetry unit (UCUM, e.g. `"By"`, `"s"`) values of this kind are expressed in, if known. Used when the
+    * [[CounterDef]] doesn't set one explicitly.
+    */
+  final def unit: Option[String] = this match
+    case c: Contramap[?, ?] => c.otelUnit
+    case _                  => None
+
+  /** Records values of `B` by converting them to `A` first. Keeps the current [[unit]]. */
+  final def contramap[B](g: B => A): ValueKind[B] = this match
+    case c: Contramap[A, b] @unchecked => Contramap[B, b](c.base, g.andThen(c.f), c.otelUnit)
+    case primitive                     => Contramap[B, A](primitive, g, None)
+
+  /** The same kind, expressed in `otelUnit` (a UCUM unit such as `"By"` or `"ms"`). */
+  final def withUnit(otelUnit: String): ValueKind[A] = this match
+    case c: Contramap[A, b] @unchecked => Contramap[A, b](c.base, c.f, Some(otelUnit))
+    case primitive                     => Contramap[A, A](primitive, identity, Some(otelUnit))
+
   /** Bridges to the backend-specific evidence exposed through [[Primitives]]. */
-  def select[G[_]](p: Primitives[G]): G[A] = this match
-    case LongKind   => p.long
-    case DoubleKind => p.double
+  final def select[G[_]](p: Primitives[G]): G[A] = this match
+    case LongKind                      => p.long
+    case DoubleKind                    => p.double
+    case c: Contramap[A, b] @unchecked => p.contramap(c.base.select(p))(c.f)
 
 /** Mix into an enum to choose the exact string each case is emitted / matched as (default: the case name).
   * {{{
@@ -135,5 +165,8 @@ abstract class CounterDef[A](
     * values.
     */
   final def maxSeries: BigInt = labels.map(l => BigInt(l.codec.values.size + 1)).product
+
+  /** The unit the metric is exported with: the explicit [[unit]] if set, otherwise the one carried by [[kind]]. */
+  final def effectiveUnit: Option[String] = unit.orElse(kind.unit)
 
   override def toString: String = s"CounterDef($name)"

@@ -22,6 +22,10 @@ class PrometheusRendererSuite extends munit.FunSuite:
     assertEquals(PrometheusNaming.counterName(Latency), "http_server_time_milliseconds_total")
     object Reqs extends CounterDef[Long]("requests_total", ValueKind.LongKind, unit = Some("{request}"))
     assertEquals(PrometheusNaming.counterName(Reqs), "requests_total")
+    object Sent extends CounterDef[Long]("net.sent", ValueKind.LongKind.withUnit("By"))
+    assertEquals(PrometheusNaming.counterName(Sent), "net_sent_bytes_total")
+    object SentKib extends CounterDef[Long]("net.sent", ValueKind.LongKind.withUnit("By"), unit = Some("KiBy"))
+    assertEquals(PrometheusNaming.counterName(SentKib), "net_sent_kibibytes_total")
     assertEquals(PrometheusNaming.alertName("invoice-webhook-failure-rate"), "invoice_webhook_failure_rate")
 
   test("ratio alert with cutoff"):

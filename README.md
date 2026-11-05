@@ -71,6 +71,8 @@ returns an `Either`, and `unsafeFrom` throws for statically known definitions.
 | `core`              | `CounterDef`, closed-set and shared (`LabelKey`) labels, `CounterAlgebra[F]`  | ✅       |
 | `context`           | Fills shared labels from the ambient scope (`LabelScope`, `withScope`)        | ✅       |
 | `otel4s`            | Metrics backend on [otel4s](https://github.com/typelevel/otel4s) (OTLP)       | ✅       |
+| `squants`           | Typed counter values from [squants](https://github.com/typelevel/squants) (`Information`, `Time`) | ✅ |
+| `coulomb`           | Typed counter values from [coulomb](https://github.com/erikerlandson/coulomb), unit checked in the type | ✅ |
 | `cats-effect`       | `LabelScope` on `IOLocal`                                                     | ✅       |
 | `cats-mtl`          | `LabelScope` on a cats-mtl `Local` (tagless final, `Kleisli`, ...)            | ✅       |
 | `alerts`            | Backend-neutral alert model and the `AlertRenderer[Out]` interface            | ✅       |
@@ -116,6 +118,37 @@ runtime concern (`context` + an effect module). `withScope` decorates any `Count
 the testkit both work with it. Only metrics that declared a key pick it up. If the key isn't in scope the label is
 omitted, and a value passed explicitly wins over the scope. Child fibers inherit their parent's scope, and nothing a
 child sets leaks back.
+
+## Typed values
+
+Backends only record `Long` and `Double`. To record a richer type, `contramap` a primitive kind onto it. You can
+also attach the OpenTelemetry (UCUM) unit, which is then used for the exported instrument and the Prometheus metric
+name unless the `CounterDef` sets `unit` explicitly:
+
+```scala
+final case class Bytes(n: Long)
+val BytesKind: ValueKind[Bytes] = ValueKind.LongKind.contramap[Bytes](_.n).withUnit("By")
+
+object ResponseSize extends CounterDef[Bytes]("http.response.size", BytesKind)   // http_response_size_bytes_total
+alg.add(ctr, Bytes(512))
+```
+
+Two modules provide ready-made kinds (`bytes`, `seconds`, `milliseconds`, plus generic `long` / `double`):
+
+```scala
+// squants: any unit of the dimension is accepted and converted
+import oac4s.squants.SquantsKinds
+object Sent extends CounterDef[Information]("net.sent", SquantsKinds.bytes)
+alg.add(ctr, Kibibytes(2))                                // recorded as 2048 By
+
+// coulomb: the unit is part of the type, so only exactly Byte compiles
+import oac4s.coulomb.CoulombKinds
+object Sent extends CounterDef[Quantity[Long, Byte]]("net.sent", CoulombKinds.bytes)
+alg.add(ctr, 2048L.withUnit[Byte])
+alg.add(ctr, 2L.withUnit[Kilo * Byte])                    // does not compile
+```
+
+`inc` needs a `Numeric[A]`, so for typed kinds use `add` with an explicit quantity.
 
 ## Prometheus rules
 

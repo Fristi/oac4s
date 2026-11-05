@@ -16,12 +16,13 @@ final class Otel4sCounterAlgebra[F[_]: Functor](meter: Meter[F]) extends Counter
   protected val CounterValues: Primitives[MeasurementValue] = new:
     def long: MeasurementValue[Long]     = MeasurementValue[Long]
     def double: MeasurementValue[Double] = MeasurementValue[Double]
+    def contramap[A, B](fa: MeasurementValue[A])(f: B => A): MeasurementValue[B] = fa.contramap(f)
 
   def counter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
     given MeasurementValue[A] = definition.kind.select(CounterValues)
     val b0 = meter.counter[A](definition.name)
     val b1 = definition.description.fold(b0)(b0.withDescription)
-    Functor[F].map(definition.unit.fold(b1)(b1.withUnit).create)(Otel4sCounter[F, definition.type, A](_))
+    Functor[F].map(definition.effectiveUnit.fold(b1)(b1.withUnit).create)(Otel4sCounter[F, definition.type, A](_))
 
   def add[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit] =
     counter.underlying.add(value, labels.map(l => Attribute(l.key, l.value))*)

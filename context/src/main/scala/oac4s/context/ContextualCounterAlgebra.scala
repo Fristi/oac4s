@@ -24,12 +24,13 @@ final class ContextualCounterAlgebra[F[_], C[_, _]](
     mapF: [X, Y] => (F[X], X => Y) => F[Y]
 ) extends CounterAlgebra[F]:
   type Counter[M, A]   = ContextualCounter[M, A, C[M, A]]
-  type CounterValue[A] = A => A
+  type CounterValue[A] = Unit
 
   // Never used: instrument creation is delegated to `underlying`.
-  protected val CounterValues: Primitives[[A] =>> A => A] = new:
-    def long: Long => Long       = identity
-    def double: Double => Double = identity
+  protected val CounterValues: Primitives[[A] =>> Unit] = new:
+    def long: Unit                                 = ()
+    def double: Unit                               = ()
+    def contramap[A, B](fa: Unit)(f: B => A): Unit = ()
 
   def counter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
     mapF(underlying.counter(definition), inner => ContextualCounter(inner, _.labelsFor(definition)))

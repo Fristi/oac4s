@@ -5,10 +5,12 @@ val otel4sVersion         = "1.1.0"
 val openTelemetryVersion  = "1.64.0" // aligned with otel4s 1.1.0
 val catsEffectVersion     = "3.6.3"
 val catsMtlVersion        = "1.6.0"
+val squantsVersion        = "1.8.3"
+val coulombVersion        = "0.9.1"
 val munitCatsEffect       = "org.typelevel" %% "munit-cats-effect" % "2.1.0" % Test
 
 lazy val root = (project in file("."))
-  .aggregate(core, context, catsEffect, catsMtl, otel4s, alerts, alertsTestkit, alertsPrometheus)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, alerts, alertsTestkit, alertsPrometheus)
 
 lazy val core = project
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
@@ -76,6 +78,29 @@ lazy val catsMtl = (project in file("cats-mtl"))
   .settings(
     libraryDependencies ++= Seq(
       "org.typelevel" %% "cats-mtl" % catsMtlVersion,
+      munitCatsEffect
+    )
+  )
+
+/** Typed counter values from squants (`Information`, `Time`, ...), mapped onto `Long` / `Double`. */
+lazy val squants = project
+  .dependsOn(core, otel4s % "test->compile")
+  .settings(
+    libraryDependencies ++= Seq(
+      "org.typelevel" %% "squants"                         % squantsVersion,
+      "org.typelevel" %% "otel4s-oteljava-metrics-testkit" % otel4sVersion % Test,
+      munitCatsEffect
+    )
+  )
+
+/** Typed counter values from coulomb (`Quantity[V, U]` with the unit in the type), mapped onto `Long` / `Double`. */
+lazy val coulomb = project
+  .dependsOn(core, otel4s % "test->compile")
+  .settings(
+    libraryDependencies ++= Seq(
+      "com.manyangled" %% "coulomb-core"                    % coulombVersion,
+      "com.manyangled" %% "coulomb-units"                   % coulombVersion,
+      "org.typelevel"  %% "otel4s-oteljava-metrics-testkit" % otel4sVersion % Test,
       munitCatsEffect
     )
   )

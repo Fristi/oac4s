@@ -40,7 +40,7 @@ object PrometheusNaming:
 
   def counterName(d: CounterDef[?]): String =
     val base       = sanitize(d.name)
-    val withUnit   = unitSuffix(d.unit).fold(base)(s => if base.endsWith(s"_$s") then base else s"${base}_$s")
+    val withUnit   = unitSuffix(d.effectiveUnit).fold(base)(s => if base.endsWith(s"_$s") then base else s"${base}_$s")
     if withUnit.endsWith("_total") then withUnit else s"${withUnit}_total"
 
   /** Prometheus (v2-compatible) alert/label name: `[a-zA-Z_][a-zA-Z0-9_]*`. */

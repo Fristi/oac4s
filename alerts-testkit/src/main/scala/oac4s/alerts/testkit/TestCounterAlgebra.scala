@@ -19,6 +19,7 @@ final class TestCounterAlgebra[F[_]: MonadThrow](recorder: MetricRecorder[F]) ex
   protected val CounterValues: Primitives[[A] =>> A => Double] = new:
     def long: Long => Double     = _.toDouble
     def double: Double => Double = identity
+    def contramap[A, B](fa: A => Double)(f: B => A): B => Double = f.andThen(fa)
 
   def counter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
     TestCounter[definition.type, A](definition, definition.kind.select(CounterValues)).pure[F]
