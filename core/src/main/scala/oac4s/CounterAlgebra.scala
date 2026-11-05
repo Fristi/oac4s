@@ -19,3 +19,7 @@ trait CounterAlgebra[F[_]]:
 
   final def inc[M, A](counter: Counter[M, A], labels: LabelValue[M]*)(using N: Numeric[A]): F[Unit] =
     add(counter, N.one, labels*)
+
+object CounterAlgebra:
+  /** A [[CounterAlgebra]] whose counter type is known to be `C`. */
+  type Aux[F[_], C[_, _]] = CounterAlgebra[F] { type Counter[M, A] = C[M, A] }

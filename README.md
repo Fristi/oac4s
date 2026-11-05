@@ -68,16 +68,54 @@ returns an `Either`, and `unsafeFrom` throws for statically known definitions.
 
 | Module              | Purpose                                                                       | Status   |
 |---------------------|-------------------------------------------------------------------------------|----------|
-| `core`              | `CounterDef`, closed-set labels, the `CounterAlgebra[F]` backend interface    | ✅       |
+| `core`              | `CounterDef`, closed-set and shared (`LabelKey`) labels, `CounterAlgebra[F]`  | ✅       |
+| `context`           | Fills shared labels from the ambient scope (`LabelScope`, `withScope`)        | ✅       |
 | `otel4s`            | Metrics backend on [otel4s](https://github.com/typelevel/otel4s) (OTLP)       | ✅       |
+| `cats-effect`       | `LabelScope` on `IOLocal`                                                     | ✅       |
+| `cats-mtl`          | `LabelScope` on a cats-mtl `Local` (tagless final, `Kleisli`, ...)            | ✅       |
 | `alerts`            | Backend-neutral alert model and the `AlertRenderer[Out]` interface            | ✅       |
 | `alerts-testkit`    | In-memory metrics plus alert evaluation with a manually advanced clock        | ✅       |
 | `alerts-prometheus` | Renders alerts to Prometheus rule files (also works with Mimir / Grafana Cloud) | ✅     |
 | `prometheus`        | Native Prometheus client metrics backend                                      | planned  |
 | `datadog4s`         | Metrics backend on datadog4s                                                  | planned  |
 | `alerts-datadog`    | Renders alerts to Datadog monitors                                            | planned  |
+| `zio`               | `LabelScope` on `FiberRef`, metrics on zio-telemetry                          | planned  |
 
 To add a metrics backend, implement `CounterAlgebra[F]`. To add an alert target, implement `AlertRenderer[Out]`.
+
+## Contextual labels
+
+Some dimensions depend on *where* in the application a metric is recorded, such as the tenant, region or entry
+point. They are set once, higher up (e.g. in middleware), and inherited by everything running in that fiber. A
+shared `LabelKey` defines such a dimension, and each metric that has it declares `label(key)`:
+
+```scala
+enum Tenant derives LabelCodec:
+  case Acme, Globex
+
+val TenantKey = LabelKey[Tenant]("tenant")
+
+object Requests extends CounterDef[Long]("http.requests", ValueKind.LongKind):
+  val route  = label[Route]("route")
+  val tenant = label(TenantKey)        // an ordinary label: counts in maxSeries, usable in alert filters
+
+import oac4s.context.*                 // `:=` on keys
+import oac4s.catseffect.*              // or oac4s.catsmtl.* with LocalLabelScope.fromLocal[F]
+
+for
+  scope <- IOLocalLabelScope.create
+  alg    = Otel4sCounterAlgebra[IO](meter).withScope(scope)
+  c     <- alg.counter(Requests)
+  _     <- scope.scoped(TenantKey := Tenant.Acme)(
+             alg.inc(c, Requests.route := Route.Home))   // recorded with route=Home, tenant=Acme
+yield ()
+```
+
+Declaring the dimension is a definition concern (core); filling it from the fiber scope is a separate, opt-in
+runtime concern (`context` + an effect module). `withScope` decorates any `CounterAlgebra`, so the otel4s backend and
+the testkit both work with it. Only metrics that declared a key pick it up. If the key isn't in scope the label is
+omitted, and a value passed explicitly wins over the scope. Child fibers inherit their parent's scope, and nothing a
+child sets leaks back.
 
 ## Prometheus rules
 

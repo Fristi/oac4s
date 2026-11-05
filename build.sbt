@@ -4,12 +4,14 @@ ThisBuild / organization := "oac4s"
 val otel4sVersion         = "1.1.0"
 val openTelemetryVersion  = "1.64.0" // aligned with otel4s 1.1.0
 val catsEffectVersion     = "3.6.3"
+val catsMtlVersion        = "1.6.0"
 val munitCatsEffect       = "org.typelevel" %% "munit-cats-effect" % "2.1.0" % Test
 
 lazy val root = (project in file("."))
-  .aggregate(core, otel4s, alerts, alertsTestkit, alertsPrometheus)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, alerts, alertsTestkit, alertsPrometheus)
 
 lazy val core = project
+  .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
 lazy val otel4s = project
   .dependsOn(core)
@@ -50,4 +52,30 @@ lazy val alertsPrometheus = (project in file("alerts-prometheus"))
       "org.slf4j"         % "slf4j-simple"                   % "2.0.17"              % Test
     ),
     Test / fork := true
+  )
+
+/** Fills shared labels from the ambient scope: `LabelScope` and the `ContextualCounterAlgebra` decorator. */
+lazy val context = project
+  .dependsOn(core)
+  .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
+
+/** Contextual labels backed by cats-effect's `IOLocal`. */
+lazy val catsEffect = (project in file("cats-effect"))
+  .dependsOn(context, alertsTestkit % "test->compile", otel4s % "test->compile")
+  .settings(
+    libraryDependencies ++= Seq(
+      "org.typelevel" %% "cats-effect"                     % catsEffectVersion,
+      "org.typelevel" %% "otel4s-oteljava-metrics-testkit" % otel4sVersion % Test,
+      munitCatsEffect
+    )
+  )
+
+/** Contextual labels backed by a cats-mtl `Local`, for tagless-final stacks. */
+lazy val catsMtl = (project in file("cats-mtl"))
+  .dependsOn(context, alertsTestkit % "test->compile")
+  .settings(
+    libraryDependencies ++= Seq(
+      "org.typelevel" %% "cats-mtl" % catsMtlVersion,
+      munitCatsEffect
+    )
   )

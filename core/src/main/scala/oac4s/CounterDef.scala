@@ -67,11 +67,23 @@ object LabelCodec:
       case v               => names(m.ordinal(v))
     })
 
+/** A label dimension shared by several metrics, e.g. the tenant a request is handled for. Metrics declare a label of
+  * it with [[CounterDef.label]]; the result is an ordinary, metric-scoped [[Label]]. Other modules (e.g. `context`)
+  * can recognise labels by the shared key they were declared from. Keys are compared by identity.
+  * {{{
+  * val TenantKey = LabelKey[Tenant]("tenant")
+  * object Requests extends CounterDef[Long]("requests", ValueKind.LongKind):
+  *   val tenant = label(TenantKey)
+  * }}}
+  */
+final class LabelKey[V](val key: String)(using val codec: LabelCodec[V]):
+  override def toString: String = s"LabelKey($key)"
+
 /** A label (attribute key) owned by metric `M` whose values have type `V`. `M` is a phantom type, the singleton type
   * of the owning [[CounterDef]], so labels of one metric cannot be used with another. Only created via
   * [[CounterDef.label]].
   */
-final class Label[M, V] private[oac4s] (val key: String)(using val codec: LabelCodec[V]):
+final class Label[M, V] private[oac4s] (val key: String, val shared: Option[LabelKey[V]])(using val codec: LabelCodec[V]):
   def :=(value: V): LabelValue[M] = new LabelValue(key, codec.encode(value))
   override def toString: String  = s"Label($key)"
 
@@ -105,8 +117,14 @@ abstract class CounterDef[A](
 
   /** Declares a label whose values come from the closed set `V` (an enum deriving [[LabelCodec]]). */
   protected final def label[V](key: String)(using LabelCodec[V]): Label[this.type, V] =
-    require(!registered.exists(_.key == key), s"$name: duplicate label '$key'")
-    val l = new Label[this.type, V](key)
+    register(new Label[this.type, V](key, None))
+
+  /** Declares this metric's label for the shared dimension `key`. */
+  protected final def label[V](key: LabelKey[V]): Label[this.type, V] =
+    register(new Label[this.type, V](key.key, Some(key))(using key.codec))
+
+  private def register[V](l: Label[this.type, V]): Label[this.type, V] =
+    require(!registered.exists(_.key == l.key), s"$name: duplicate label '${l.key}'")
     registered += l
     l
 
