@@ -2,6 +2,7 @@ package oac4s.alerts.testkit
 
 import oac4s.CounterDef
 import oac4s.alerts.*
+import oac4s.filter.*
 import scala.concurrent.duration.FiniteDuration
 
 /** A single counter increment `delta` recorded at time `at`. */
@@ -12,7 +13,8 @@ final case class SeriesKey(metric: String, labels: Map[String, String])
 
 /** Pure, exact evaluation of the backend-neutral alert model over recorded samples.
   *
-  * Semantics mirror the PromQL produced by `PrometheusRenderer`, minus Prometheus' `increase()` extrapolation:
+  * Semantics mirror the PromQL that `alerts-grafana` queries (built on `oac4s.promql`), minus Prometheus'
+  * `increase()` extrapolation:
   *   - `increase` is the exact sum of deltas with `at - window < t <= at`
   *   - `Count` with no data is 0 (`or vector(0)`)
   *   - `Ratio` with an empty base has no value (division by zero / empty vector), so it never fires

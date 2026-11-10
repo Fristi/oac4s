@@ -1,7 +1,8 @@
-package oac4s.alerts.prometheus
+package oac4s.alerts.grafana
 
 import oac4s.{CounterDef, LabelCodec, StringValued, ValueKind}
 import oac4s.alerts.*
+import oac4s.filter.*
 import scala.concurrent.duration.*
 
 /** Wire value = case name. */

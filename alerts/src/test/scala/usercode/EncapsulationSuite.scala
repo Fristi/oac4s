@@ -2,6 +2,7 @@ package usercode
 
 import oac4s.{CounterDef, LabelCodec, LabelValue, ValueKind}
 import oac4s.alerts.*
+import oac4s.filter.*
 
 enum Color derives LabelCodec:
   case Red, Green

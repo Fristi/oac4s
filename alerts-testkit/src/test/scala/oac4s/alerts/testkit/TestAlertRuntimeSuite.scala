@@ -4,6 +4,7 @@ import cats.effect.{IO, SyncIO}
 import munit.CatsEffectSuite
 import oac4s.{CounterDef, LabelCodec, StringValued, ValueKind}
 import oac4s.alerts.*
+import oac4s.filter.*
 import scala.concurrent.duration.*
 
 enum Result(val labelValue: String) extends StringValued derives LabelCodec:

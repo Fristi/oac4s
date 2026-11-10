@@ -25,6 +25,7 @@ tests alerts until there's an incident. oac4s keeps both in one place, and the c
 ```scala
 import oac4s.*
 import oac4s.alerts.*
+import oac4s.filter.*
 import scala.concurrent.duration.*
 
 enum Handler derives LabelCodec:
@@ -77,7 +78,9 @@ returns an `Either`, and `unsafeFrom` throws for statically known definitions.
 | `cats-mtl`          | `LabelScope` on a cats-mtl `Local` (tagless final, `Kleisli`, ...)            | ✅       |
 | `alerts`            | Backend-neutral alert model and the `AlertRenderer[Out]` interface            | ✅       |
 | `alerts-testkit`    | In-memory metrics plus alert evaluation with a manually advanced clock        | ✅       |
-| `alerts-prometheus` | Renders alerts to Prometheus rule files (also works with Mimir / Grafana Cloud) | ✅     |
+| `filter`            | Backend-neutral label filter AST (`===`, `=!=`, `in`, `&&`)                 | ✅       |
+| `promql`            | Translates filters and counter selections to PromQL; Prometheus metric naming | ✅       |
+| `alerts-grafana`    | Grafana-managed alert rules via the Grafana Foundation SDK (Prometheus data sources) | ✅  |
 | `prometheus`        | Native Prometheus client metrics backend                                      | planned  |
 | `datadog4s`         | Metrics backend on datadog4s                                                  | planned  |
 | `alerts-datadog`    | Renders alerts to Datadog monitors                                            | planned  |
@@ -150,15 +153,28 @@ alg.add(ctr, 2L.withUnit[Kilo * Byte])                    // does not compile
 
 `inc` needs a `Numeric[A]`, so for typed kinds use `add` with an explicit quantity.
 
-## Prometheus rules
+## Grafana alert rules
+
+`alerts-grafana` builds Grafana-managed alert rules with the
+[Grafana Foundation SDK](https://github.com/grafana/grafana-foundation-sdk). Each rule queries a typed data
+source, and the data source's type fixes the query language. Only data sources with a `SignalQuery` compiler are
+accepted, so an unsupported pairing fails to compile. Prometheus (PromQL) is supported today. SQL sources such as
+Postgres and MySQL can be added later as new `GrafanaDatasource` cases.
 
 ```scala
-PrometheusRenderer.render("billing", List(failureRate))       // YAML string
-PrometheusRenderer.writeTo(path, "billing", List(failureRate))
+import oac4s.alerts.grafana.*
+
+val renderer = GrafanaAlertRenderer(GrafanaDatasource.Prometheus(uid = "prom"), folderUid = "billing")
+renderer.render("billing", List(failureRate))       // SDK RuleGroup
+renderer.renderJson("billing", List(failureRate))   // body for PUT /api/v1/provisioning/folder/{uid}/rule-groups/{group}
 ```
 
-Metric names follow Prometheus' OTLP translation (for example `..._total` and unit suffixes), so rules match
-metrics exported through otel4s. Each threshold becomes one rule, labelled `severity` and `alert_id`.
+Each threshold becomes one rule, labelled `severity` and `alert_id`. Query `A` is the signal in PromQL. A
+`minEvents` cutoff makes it return no data, and no data counts as OK. Query `B` is a Grafana threshold expression
+on `A`. Metric names follow Prometheus' OTLP translation (for example `..._total` and unit suffixes), so queries
+match metrics exported through otel4s.
+
+Filters are a backend-neutral AST in `oac4s.filter`. `oac4s.promql` translates them to PromQL label matchers.
 
 ## Testing alerts
 
@@ -174,10 +190,11 @@ for
 yield ...
 ```
 
-The testkit evaluates exactly what the Prometheus renderer emits, without Prometheus' `increase()`
+The testkit evaluates exactly the PromQL that `alerts-grafana` queries, without Prometheus' `increase()`
 extrapolation. It also exposes per-rule `states` (Inactive / Pending / Firing), a transition `history` and the
-current signal `value`. An end-to-end suite (`alerts-prometheus`, needs Docker) runs one scenario through both the
-testkit and a real Prometheus, fed via otel4s and OTLP, and checks that the same alerts fire in each.
+current signal `value`. An end-to-end suite (`alerts-grafana`, needs Docker) runs one scenario through both the
+testkit and a single `grafana/otel-lgtm` container (Grafana evaluating against its bundled Prometheus), fed via
+otel4s and OTLP, and checks that the same alerts fire in each.
 
 ## Build
 
@@ -185,5 +202,5 @@ Scala 3.9, sbt 2.
 
 ```sh
 sbt test
-sbt "alertsPrometheus/Test/runMain oac4s.alerts.prometheus.printRules"   # print example rules
+sbt "alertsGrafana/Test/runMain oac4s.alerts.grafana.printRules"   # print example rule group JSON
 ```

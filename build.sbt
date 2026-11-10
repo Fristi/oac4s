@@ -7,10 +7,11 @@ val catsEffectVersion     = "3.6.3"
 val catsMtlVersion        = "1.6.0"
 val squantsVersion        = "1.8.3"
 val coulombVersion        = "0.9.1"
+val grafanaSdkVersion     = "v0.0.22"
 val munitCatsEffect       = "org.typelevel" %% "munit-cats-effect" % "2.1.0" % Test
 
 lazy val root = (project in file("."))
-  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, alerts, alertsTestkit, alertsPrometheus)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, promql, alerts, alertsTestkit, alertsGrafana)
 
 lazy val core = project
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
@@ -25,9 +26,19 @@ lazy val otel4s = project
     )
   )
 
+/** Backend-neutral label filter AST, shared by alerts (and later dashboards). */
+lazy val filter = project
+  .dependsOn(core)
+  .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
+
+/** Translates the filter AST and counter selections to PromQL; Prometheus metric naming. */
+lazy val promql = project
+  .dependsOn(filter)
+  .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
+
 /** Backend-neutral alert model on top of core metric definitions. */
 lazy val alerts = project
-  .dependsOn(core)
+  .dependsOn(core, filter)
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
 /** In-memory alert evaluation driven by a manually advanced clock: test alerts without a metrics backend. */
@@ -40,14 +51,16 @@ lazy val alertsTestkit = (project in file("alerts-testkit"))
     )
   )
 
-/** Renders alerts to Prometheus rule files; e2e-tested against a real Prometheus via Testcontainers. */
-lazy val alertsPrometheus = (project in file("alerts-prometheus"))
-  .dependsOn(alerts, otel4s % "test->compile", alertsTestkit % "test->compile")
+/** Grafana-managed alert rules built with the Grafana Foundation SDK; e2e-tested against grafana/otel-lgtm. */
+lazy val alertsGrafana = (project in file("alerts-grafana"))
+  .dependsOn(alerts, promql, otel4s % "test->compile", alertsTestkit % "test->compile")
   .settings(
     libraryDependencies ++= Seq(
-      "io.circe"         %% "circe-yaml"                     % "1.15.0",
+      "com.grafana"       % "grafana-foundation-sdk"         % grafanaSdkVersion,
       munitCatsEffect,
+      "io.circe"         %% "circe-parser"                   % "0.14.14"             % Test,
       "com.dimafeng"     %% "testcontainers-scala-munit"     % "0.44.1"              % Test,
+      "org.testcontainers" % "testcontainers-grafana"       % "2.0.3"               % Test, // aligned with testcontainers-scala 0.44.1
       "org.typelevel"    %% "otel4s-oteljava"                % otel4sVersion         % Test,
       "io.opentelemetry"  % "opentelemetry-exporter-otlp"    % openTelemetryVersion  % Test,
       "io.opentelemetry"  % "opentelemetry-sdk-extension-autoconfigure" % openTelemetryVersion % Test,

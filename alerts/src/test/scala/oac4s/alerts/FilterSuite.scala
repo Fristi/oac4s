@@ -1,6 +1,7 @@
 package oac4s.alerts
 
 import oac4s.{CounterDef, LabelCodec, StringValued, ValueKind}
+import oac4s.filter.*
 import scala.concurrent.duration.*
 
 enum Status(val labelValue: String) extends StringValued derives LabelCodec:
@@ -26,10 +27,6 @@ object Payments extends CounterDef[Long]("payments", ValueKind.LongKind):
 class FilterSuite extends munit.FunSuite:
   test("labels are registered in declaration order"):
     assertEquals(Orders.labels.map(_.key), List("status", "channel"))
-
-  test("filters flatten to atoms with encoded values"):
-    val f = Orders.status === Status.Failed && Orders.channel =!= Channel.Web && Filter.All()
-    assertEquals(f.atoms.map(_.toString), List("Eq(LabelValue(status,failed))", "NotEq(LabelValue(channel,Web))"))
 
   test("StringValued enums use their explicit value, plain enums use the case name"):
     assertEquals((Orders.status := Status.Ok).toPair, "status" -> "ok")

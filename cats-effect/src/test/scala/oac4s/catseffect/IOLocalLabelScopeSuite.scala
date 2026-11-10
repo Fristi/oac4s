@@ -5,6 +5,7 @@ import munit.CatsEffectSuite
 import oac4s.context.*
 import oac4s.{CounterDef, LabelCodec, LabelKey, ValueKind}
 import oac4s.alerts.*
+import oac4s.filter.*
 import oac4s.alerts.testkit.{MetricRecorder, TestAlertRuntime, TestCounterAlgebra}
 import oac4s.otel4s.Otel4sCounterAlgebra
 import org.typelevel.otel4s.oteljava.testkit.metrics.MetricsTestkit
