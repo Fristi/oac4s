@@ -12,7 +12,7 @@ import scala.deriving.Mirror
   * final case class Bytes(n: Long)
   * val BytesKind: ValueKind[Bytes] = ValueKind.LongKind.contramap[Bytes](_.n).withUnit("By")
   * }}}
-  * The `squants` and `coulomb` modules provide ready-made kinds for physical quantities.
+  * The `squants` and `coulomb` modules provide kinds for physical quantities in any unit.
   */
 enum ValueKind[A]:
   case LongKind   extends ValueKind[Long]

@@ -35,7 +35,7 @@ final class ContextualCounterAlgebra[F[_], C[_, _]](
   def counter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
     mapF(underlying.counter(definition), inner => ContextualCounter(inner, _.labelsFor(definition)))
 
-  def add[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit] =
+  protected def record[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit] =
     scope.withCurrent { ctx =>
       val explicit = labels.iterator.map(_.key).toSet
       val merged   = counter.resolve(ctx).filterNot(l => explicit(l.key)) ++ labels

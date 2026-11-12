@@ -72,8 +72,8 @@ returns an `Either`, and `unsafeFrom` throws for statically known definitions.
 | `core`              | `CounterDef`, closed-set and shared (`LabelKey`) labels, `CounterAlgebra[F]`  | ✅       |
 | `context`           | Fills shared labels from the ambient scope (`LabelScope`, `withScope`)        | ✅       |
 | `otel4s`            | Metrics backend on [otel4s](https://github.com/typelevel/otel4s) (OTLP)       | ✅       |
-| `squants`           | Typed counter values from [squants](https://github.com/typelevel/squants) (`Information`, `Time`) | ✅ |
-| `coulomb`           | Typed counter values from [coulomb](https://github.com/erikerlandson/coulomb), unit checked in the type | ✅ |
+| `squants`           | Typed counter values from [squants](https://github.com/typelevel/squants), any unit of measure | ✅ |
+| `coulomb`           | Typed counter values from [coulomb](https://github.com/erikerlandson/coulomb), any unit, converted between compatible units | ✅ |
 | `cats-effect`       | `LabelScope` on `IOLocal`                                                     | ✅       |
 | `cats-mtl`          | `LabelScope` on a cats-mtl `Local` (tagless final, `Kleisli`, ...)            | ✅       |
 | `alerts`            | Backend-neutral alert model and the `AlertRenderer[Out]` interface            | ✅       |
@@ -136,19 +136,25 @@ object ResponseSize extends CounterDef[Bytes]("http.response.size", BytesKind)  
 alg.add(ctr, Bytes(512))
 ```
 
-Two modules provide ready-made kinds (`bytes`, `seconds`, `milliseconds`, plus generic `long` / `double`):
+`add` accepts any value with an `Accepts[A, B]` instance and converts it to the counter's type `A` first. Core
+covers `A` itself, its subtypes and `Int` literals; modules add more.
+
+The `squants` and `coulomb` modules work for any unit through generic `long` / `double` kinds. You pick the unit to
+record in and its UCUM name; values in any compatible unit are converted:
 
 ```scala
-// squants: any unit of the dimension is accepted and converted
+// squants: any unit of the dimension is accepted
 import oac4s.squants.SquantsKinds
-object Sent extends CounterDef[Information]("net.sent", SquantsKinds.bytes)
+object Sent extends CounterDef[Information]("net.sent", SquantsKinds.long(Bytes, "By"))
 alg.add(ctr, Kibibytes(2))                                // recorded as 2048 By
 
-// coulomb: the unit is part of the type, so only exactly Byte compiles
+// coulomb: any convertible unit is accepted with the import, other dimensions don't compile
 import oac4s.coulomb.CoulombKinds
-object Sent extends CounterDef[Quantity[Long, Byte]]("net.sent", CoulombKinds.bytes)
+import oac4s.coulomb.given
+object Sent extends CounterDef[Quantity[Long, Byte]]("net.sent", CoulombKinds.long[Byte]("By"))
 alg.add(ctr, 2048L.withUnit[Byte])
-alg.add(ctr, 2L.withUnit[Kilo * Byte])                    // does not compile
+alg.add(ctr, 2L.withUnit[Kilo * Byte])                    // recorded as 2000 By
+alg.add(ctr, 1L.withUnit[Second])                         // does not compile
 ```
 
 `inc` needs a `Numeric[A]`, so for typed kinds use `add` with an explicit quantity.

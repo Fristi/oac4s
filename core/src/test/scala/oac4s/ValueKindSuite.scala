@@ -37,3 +37,14 @@ class ValueKindSuite extends munit.FunSuite:
     assertEquals(FromKind.effectiveUnit, Some("By"))
     assertEquals(Explicit.effectiveUnit, Some("KiBy"))
     assertEquals(NoUnit.effectiveUnit, None)
+
+class AcceptsSuite extends munit.FunSuite:
+  test("a counter accepts its own type, subtypes and widened Int literals"):
+    assertEquals(summon[Accepts[Long, Long]](3L), 3L)
+    assertEquals(summon[Accepts[Long, Int]](3), 3L)
+    assertEquals(summon[Accepts[Double, Int]](3), 3.0)
+    assertEquals(summon[Accepts[Option[Int], Some[Int]]](Some(1)), Some(1))
+
+  test("unrelated types are rejected"):
+    assert(compileErrors("summon[Accepts[Long, String]]").nonEmpty)
+    assert(compileErrors("summon[Accepts[Int, Long]]").nonEmpty)

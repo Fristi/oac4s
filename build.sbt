@@ -95,7 +95,7 @@ lazy val catsMtl = (project in file("cats-mtl"))
     )
   )
 
-/** Typed counter values from squants (`Information`, `Time`, ...), mapped onto `Long` / `Double`. */
+/** Typed counter values from squants, for any unit of measure, mapped onto `Long` / `Double`. */
 lazy val squants = project
   .dependsOn(core, otel4s % "test->compile")
   .settings(
@@ -106,7 +106,7 @@ lazy val squants = project
     )
   )
 
-/** Typed counter values from coulomb (`Quantity[V, U]` with the unit in the type), mapped onto `Long` / `Double`. */
+/** Typed counter values from coulomb (`Quantity[V, U]`), for any unit; converts between compatible units on `add`. */
 lazy val coulomb = project
   .dependsOn(core, otel4s % "test->compile")
   .settings(

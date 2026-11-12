@@ -24,7 +24,7 @@ final class TestCounterAlgebra[F[_]: MonadThrow](recorder: MetricRecorder[F]) ex
   def counter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
     TestCounter[definition.type, A](definition, definition.kind.select(CounterValues)).pure[F]
 
-  def add[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit] =
+  protected def record[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit] =
     val delta = counter.toDouble(value)
     if delta < 0 || delta.isNaN then
       MonadThrow[F].raiseError(

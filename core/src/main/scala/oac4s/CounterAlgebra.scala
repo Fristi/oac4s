@@ -13,12 +13,16 @@ trait CounterAlgebra[F[_]]:
   def counter[A](definition: CounterDef[A]): F[Counter[definition.type, A]]
 
   /** Records `value`; only labels declared on the counter's own definition, with values from their closed sets, are
-    * accepted.
+    * accepted. `value` is converted to `A` first via [[Accepts]], e.g. kilobytes into a bytes counter.
     */
-  def add[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit]
+  final def add[M, A, B](counter: Counter[M, A], value: B, labels: LabelValue[M]*)(using accepts: Accepts[A, B]): F[Unit] =
+    record(counter, accepts(value), labels*)
 
   final def inc[M, A](counter: Counter[M, A], labels: LabelValue[M]*)(using N: Numeric[A]): F[Unit] =
-    add(counter, N.one, labels*)
+    record(counter, N.one, labels*)
+
+  /** Backend hook behind [[add]]: records a value already in the counter's own type. */
+  protected def record[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit]
 
 object CounterAlgebra:
   /** A [[CounterAlgebra]] whose counter type is known to be `C`. */

@@ -24,5 +24,5 @@ final class Otel4sCounterAlgebra[F[_]: Functor](meter: Meter[F]) extends Counter
     val b1 = definition.description.fold(b0)(b0.withDescription)
     Functor[F].map(definition.effectiveUnit.fold(b1)(b1.withUnit).create)(Otel4sCounter[F, definition.type, A](_))
 
-  def add[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit] =
+  protected def record[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit] =
     counter.underlying.add(value, labels.map(l => Attribute(l.key, l.value))*)
