@@ -11,8 +11,20 @@ val grafanaSdkVersion     = "v0.0.22"
 val datadogClientVersion  = "2.62.0"
 val munitCatsEffect       = "org.typelevel" %% "munit-cats-effect" % "2.1.0" % Test
 
+/** Test dependencies for suites running against grafana/otel-lgtm. */
+val grafanaE2ETestDeps = Seq(
+  munitCatsEffect,
+  "io.circe"           %% "circe-parser"                              % "0.14.14"            % Test,
+  "com.dimafeng"       %% "testcontainers-scala-munit"                % "0.44.1"             % Test,
+  "org.testcontainers"  % "testcontainers-grafana"                    % "2.0.3"              % Test, // aligned with testcontainers-scala 0.44.1
+  "org.typelevel"      %% "otel4s-oteljava"                           % otel4sVersion        % Test,
+  "io.opentelemetry"    % "opentelemetry-exporter-otlp"               % openTelemetryVersion % Test,
+  "io.opentelemetry"    % "opentelemetry-sdk-extension-autoconfigure" % openTelemetryVersion % Test,
+  "org.slf4j"           % "slf4j-simple"                              % "2.0.17"             % Test
+)
+
 lazy val root = (project in file("."))
-  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, promql, alerts, alertsTestkit, alertsGrafana, alertsDatadog)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana)
 
 lazy val core = project
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
@@ -27,19 +39,28 @@ lazy val otel4s = project
     )
   )
 
-/** Backend-neutral label filter AST, shared by alerts (and later dashboards). */
+/** Backend-neutral label filter AST, shared by alerts and dashboards. */
 lazy val filter = project
   .dependsOn(core)
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
-/** Translates the filter AST and counter selections to PromQL; Prometheus metric naming. */
-lazy val promql = project
-  .dependsOn(filter)
+/** What is measured over a window (counts, ratios, quantiles, ...): the query model shared by alerts and dashboards. */
+lazy val signal = project
+  .dependsOn(core, filter)
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
+
+/** Translates filters and signals to PromQL; Prometheus metric naming. */
+lazy val promql = project
+  .dependsOn(filter, signal)
+  .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
+
+/** Grafana pieces shared by alerts and dashboards: data sources and UIDs. */
+lazy val grafana = project
+  .settings(libraryDependencies += "com.grafana" % "grafana-foundation-sdk" % grafanaSdkVersion)
 
 /** Backend-neutral alert model on top of core metric definitions. */
 lazy val alerts = project
-  .dependsOn(core, filter)
+  .dependsOn(core, filter, signal)
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
 /** In-memory alert evaluation driven by a manually advanced clock: test alerts without a metrics backend. */
@@ -54,19 +75,9 @@ lazy val alertsTestkit = (project in file("alerts-testkit"))
 
 /** Grafana-managed alert rules built with the Grafana Foundation SDK; e2e-tested against grafana/otel-lgtm. */
 lazy val alertsGrafana = (project in file("alerts-grafana"))
-  .dependsOn(alerts, promql, otel4s % "test->compile", alertsTestkit % "test->compile")
+  .dependsOn(alerts, promql, grafana, otel4s % "test->compile", alertsTestkit % "test->compile")
   .settings(
-    libraryDependencies ++= Seq(
-      "com.grafana"       % "grafana-foundation-sdk"         % grafanaSdkVersion,
-      munitCatsEffect,
-      "io.circe"         %% "circe-parser"                   % "0.14.14"             % Test,
-      "com.dimafeng"     %% "testcontainers-scala-munit"     % "0.44.1"              % Test,
-      "org.testcontainers" % "testcontainers-grafana"       % "2.0.3"               % Test, // aligned with testcontainers-scala 0.44.1
-      "org.typelevel"    %% "otel4s-oteljava"                % otel4sVersion         % Test,
-      "io.opentelemetry"  % "opentelemetry-exporter-otlp"    % openTelemetryVersion  % Test,
-      "io.opentelemetry"  % "opentelemetry-sdk-extension-autoconfigure" % openTelemetryVersion % Test,
-      "org.slf4j"         % "slf4j-simple"                   % "2.0.17"              % Test
-    ),
+    libraryDependencies ++= grafanaE2ETestDeps,
     Test / fork := true
   )
 
@@ -128,4 +139,17 @@ lazy val alertsDatadog = (project in file("alerts-datadog"))
       "io.circe"      %% "circe-parser"       % "0.14.14" % Test,
       munitCatsEffect
     )
+  )
+
+/** Backend-neutral dashboard model: variables from shared label keys, widgets over signals. */
+lazy val dashboards = project
+  .dependsOn(signal, alerts, squants % "test->compile", coulomb % "test->compile")
+  .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
+
+/** Grafana dashboards built with the Grafana Foundation SDK; e2e-tested against grafana/otel-lgtm. */
+lazy val dashboardsGrafana = (project in file("dashboards-grafana"))
+  .dependsOn(dashboards % "compile->compile;test->test", promql, grafana, otel4s % "test->compile")
+  .settings(
+    libraryDependencies ++= grafanaE2ETestDeps,
+    Test / fork := true
   )

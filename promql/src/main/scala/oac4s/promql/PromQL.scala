@@ -84,31 +84,45 @@ object PromQL:
       case other            => sys.error(s"unexpected filter atom: $other")
     }.mkString(",")
 
-  def selector(series: String, f: Filter[?]): String =
-    val m = matchers(f)
+  /** Label matchers of `f` followed by the raw matchers in `extra` (e.g. `env=~"$env"`). */
+  def matchers(f: Filter[?], extra: List[String]): String =
+    (matchers(f) :: extra).filter(_.nonEmpty).mkString(",")
+
+  def selector(series: String, f: Filter[?], extra: List[String] = Nil): String =
+    val m = matchers(f, extra)
     if m.isEmpty then series else s"$series{$m}"
 
   /** Selects the events of `metric` (see [[PrometheusNaming.eventsName]]). */
   def selector(metric: MetricDef[?], f: Filter[?]): String = selector(PrometheusNaming.eventsName(metric), f)
 
+  /** Sum of the per-series increase (or rate) of the matching series, aggregated as `shape` says. */
+  def aggregate(series: String, f: Filter[?], shape: Shape, extraBy: List[String] = Nil): String =
+    s"${shape.sum(extraBy)}(${shape.fn}(${selector(series, f, shape.scope)}[${shape.range.render}]))"
+
   /** Total increase of the matching series over the window. */
   def increase(series: String, f: Filter[?], window: FiniteDuration): String =
-    s"sum(increase(${selector(series, f)}[${duration(window)}]))"
+    aggregate(series, f, Shape(Range.Fixed(window)))
 
   /** Number of events of `metric` matching `f` within the window. */
   def increase(metric: MetricDef[?], f: Filter[?], window: FiniteDuration): String =
     increase(PrometheusNaming.eventsName(metric), f, window)
 
+  /** Increase of `h`'s buckets, kept apart by `le` (plus `shape.by`): the input of `histogram_quantile`. */
+  def buckets(h: HistogramDef[?], f: Filter[?], shape: Shape): String =
+    aggregate(s"${PrometheusNaming.histogramName(h)}_bucket", f, shape, extraBy = List("le"))
+
+  /** Increase of the single bucket of `h` with upper bound `bound`. */
+  def bucket(h: HistogramDef[?], f: Filter[?], bound: Double, shape: Shape): String =
+    val le = s"le=${quote(PrometheusNaming.leValue(bound))}"
+    aggregate(s"${PrometheusNaming.histogramName(h)}_bucket", f, shape.copy(scope = shape.scope :+ le))
+
   /** Increase of `h`'s buckets, kept apart by `le`: the input of `histogram_quantile`. */
   def bucketIncrease(h: HistogramDef[?], f: Filter[?], window: FiniteDuration): String =
-    s"sum by (le) (increase(${selector(s"${PrometheusNaming.histogramName(h)}_bucket", f)}[${duration(window)}]))"
+    buckets(h, f, Shape(Range.Fixed(window)))
 
   /** Increase of the single bucket of `h` with upper bound `bound`. */
   def bucketIncrease(h: HistogramDef[?], f: Filter[?], bound: Double, window: FiniteDuration): String =
-    val m      = matchers(f)
-    val le     = s"le=${quote(PrometheusNaming.leValue(bound))}"
-    val series = s"${PrometheusNaming.histogramName(h)}_bucket{${if m.isEmpty then le else s"$m,$le"}}"
-    s"sum(increase($series[${duration(window)}]))"
+    bucket(h, f, bound, Shape(Range.Fixed(window)))
 
   /** Increase of `h`'s observation sum. */
   def sumIncrease(h: HistogramDef[?], f: Filter[?], window: FiniteDuration): String =
@@ -117,3 +131,32 @@ object PromQL:
   /** Number literal without a trailing `.0` for whole values. */
   def num(d: Double): String =
     if d.isWhole && math.abs(d) < 1e15 then d.toLong.toString else d.toString
+
+/** Range of a range-vector selector: a fixed duration, or an expression such as Grafana's `$__rate_interval`. */
+enum Range:
+  case Fixed(window: FiniteDuration)
+  case Raw(expr: String)
+
+  def render: String = this match
+    case Fixed(w) => PromQL.duration(w)
+    case Raw(e)   => e
+
+/** How a query selects and aggregates series.
+  *
+  * @param range     range of every range-vector selector
+  * @param by        labels to keep apart (`sum by (...)`); empty sums everything into one series
+  * @param scope     raw matchers added to every selector, e.g. dashboard variables (`env=~"$env"`)
+  * @param perSecond `rate` (per second) instead of `increase` (per range)
+  */
+final case class Shape(
+    range: Range,
+    by: List[String] = Nil,
+    scope: List[String] = Nil,
+    perSecond: Boolean = false
+):
+  def fn: String = if perSecond then "rate" else "increase"
+
+  /** `sum` or `sum by (k1, k2) `, ready to be followed by the parenthesised argument. */
+  def sum(extraBy: List[String] = Nil): String = extraBy ++ by match
+    case Nil => "sum"
+    case ks  => s"sum by (${ks.mkString(", ")}) "

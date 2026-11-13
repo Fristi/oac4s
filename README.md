@@ -113,15 +113,19 @@ idle traffic; `minEvents` raises that cutoff.
 | `alerts`            | Backend-neutral alert model and the `AlertRenderer[Out]` interface            | ✅       |
 | `alerts-testkit`    | In-memory metrics plus alert evaluation with a manually advanced clock        | ✅       |
 | `filter`            | Backend-neutral label filter AST (`===`, `=!=`, `in`, `&&`)                 | ✅       |
-| `promql`            | Translates filters and metric selections to PromQL; Prometheus metric naming  | ✅       |
+| `signal`            | What is measured over a window (`count`, `ratio`, `quantile`, ...); shared by alerts and dashboards | ✅ |
+| `promql`            | Translates filters and signals to PromQL; Prometheus metric naming           | ✅       |
 | `alerts-grafana`    | Grafana-managed alert rules via the Grafana Foundation SDK (Prometheus data sources) | ✅  |
 | `alerts-datadog`    | Datadog monitors via the official `datadog-api-client` models                 | ✅       |
+| `grafana`           | Grafana data sources and UIDs, shared by alert and dashboard renderers        | ✅       |
+| `dashboards`        | Backend-neutral dashboards: variables on shared label keys, widgets over signals | ✅    |
+| `dashboards-grafana`| Grafana dashboards via the Grafana Foundation SDK (Prometheus data sources)   | ✅       |
 | `prometheus`        | Native Prometheus client metrics backend                                      | planned  |
 | `datadog4s`         | Metrics backend on datadog4s                                                  | planned  |
 | `zio`               | `LabelScope` on `FiberRef`, metrics on zio-telemetry                          | planned  |
 
-To add a metrics backend, implement `CounterAlgebra[F]` and `HistogramAlgebra[F]`. To add an alert target, implement
-`AlertRenderer[Out]`.
+To add a metrics backend, implement `CounterAlgebra[F]` and `HistogramAlgebra[F]`. To add an alert or dashboard target, implement
+`AlertRenderer[Out]` or `DashboardRenderer[Out]`.
 
 ## Contextual labels
 
@@ -253,6 +257,52 @@ Datadog computes percentiles from DDSketch (about 1% relative error) instead of 
 slightly from the testkit, which follows PromQL. `DatadogValidateSuite` checks every rendered monitor against
 `POST /api/v1/monitor/validate` when `DD_API_KEY` and `DD_APP_KEY` are set. Worth adding later: `anomalies()` and
 `forecast()` monitors, and SLO objects with burn-rate alerts.
+
+## Dashboards
+
+`dashboards` describes dashboards as pure data over the same metric definitions and `Signal`s as alerts.
+`dashboards-grafana` interprets them with the Grafana Foundation SDK.
+
+- **Variables** are built from shared `LabelKey`s, the same contextual dimensions `LabelScope` fills in (env,
+  tenant, ...). Their options are the key's closed value set, so no `label_values` query is needed. Every metric
+  widget is filtered by every variable. `Dashboard.from` returns `Left` if a widget's metric has no label of that
+  key, unless the widget lists it in `ignoreVariables`.
+- **Series** are a signal over time: `Series.rate(m)(filter, by*)` for events per second, `Series.of(signal)(by*)`
+  for anything else. Group-by labels must belong to the signal's metric (checked at compile time).
+- **Widgets**: `TimeSeries`, `Stat`, `Widget.heatmap(h)` (bucket rates) and `Text`. `Widget.forAlert(alert)` plots
+  an alert's signal over its window with its warning and critical lines.
+- **Typed thresholds**: `Threshold.of(h)(Milliseconds(500))` converts with the metric's kind (squants, coulomb),
+  `Threshold.percent(Percent(5))` is for ratios. A threshold in the wrong unit for its widget is a validation error.
+
+```scala
+import oac4s.dashboards.*
+import oac4s.dashboards.grafana.*
+
+val dashboard = Dashboard.unsafeFrom(            // or Dashboard.from(...): Either[String, Dashboard]
+  uid       = "http",
+  title     = "HTTP",
+  variables = List(Variable(EnvKey, multi = false, defaults = List(Env.Prod)), Variable(TenantKey)),
+  rows      = List(
+    Row("Traffic", List(
+      Widget.Stat("Requests/s", Series.rate(Requests)(Filter.All())),
+      Widget.TimeSeries("By outcome", List(Series.rate(Requests)(Filter.All(), Requests.outcome))),
+      Widget.forAlert(failureRate))),
+    Row("Latency", List(
+      Widget.TimeSeries("p99", List(Series.of(Signal.quantile(Latency)(0.99, Filter.All()))(Latency.route)),
+                        thresholds = List(Threshold.of(Latency)(Milliseconds(500)))),
+      Widget.heatmap(Latency)("Distribution")))
+  )
+)
+
+val renderer = GrafanaDashboardRenderer(GrafanaDatasource.Prometheus(uid = "prom"))
+renderer.render(dashboard)                         // SDK Dashboard
+renderer.provisioningJson(dashboard)               // body for POST /api/dashboards/db
+```
+
+Queries use `$__rate_interval` and add one matcher per variable (`env=~"$env"`), so `All` and multiple values work.
+Units come from the series: `ops` for rates, `percentunit` for ratios, and the metric's UCUM unit mapped to Grafana's
+(`s`, `ms`, `bytes`, ...) for histogram statistics. Widgets are placed explicitly: each row starts on a new line,
+and widgets flow left to right and wrap at 24 columns.
 
 ## Testing alerts
 

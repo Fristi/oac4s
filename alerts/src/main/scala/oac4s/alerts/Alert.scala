@@ -1,67 +1,9 @@
 package oac4s.alerts
 
-import oac4s.{HistogramDef, MetricDef}
-import oac4s.filter.Filter
 import scala.concurrent.duration.{Duration, FiniteDuration}
 
-/** What is being measured over the alert window. Only built via the factories on [[Signal$ Signal]], which tie the
-  * filters to the labels of the given metric.
-  *
-  * On a counter, events are increments. On a histogram, events are observations (its `_count`), so [[Signal.count]]
-  * and [[Signal.ratio]] work on both. [[Signal.quantile]], [[Signal.mean]] and [[Signal.fractionAbove]] are
-  * histogram-only.
-  */
-sealed trait Signal:
-  def metric: MetricDef[?]
-
-object Signal:
-  /** A fraction of a set of base events, alerted on with [[Alert.Ratio]] (`Percent` thresholds, `minEvents`). */
-  sealed trait Fraction extends Signal:
-    /** Selects the base events (the denominator); `minEvents` counts these. */
-    def base: Filter[?]
-
-  /** A statistic of a histogram's observations in the histogram's own unit, alerted on with [[Alert.Measure]]. */
-  sealed trait Measure[A] extends Signal:
-    def metric: HistogramDef[A]
-    def filter: Filter[?]
-
-  /** Number of events of `metric` matching `filter` within the window; no data counts as zero. */
-  final case class Count[M] private[Signal] (metric: MetricDef[?], filter: Filter[M]) extends Signal
-
-  /** Fraction of `base` events that also match `subset`: count(base && subset) / count(base). */
-  final case class Ratio[M] private[Signal] (metric: MetricDef[?], base: Filter[M], subset: Filter[M])
-      extends Fraction
-
-  /** Fraction of the observations matching `filter` that are greater than `bound` (in the recorded unit). `bound`
-    * must be one of the histogram's bucket boundaries, so the value is exact.
-    */
-  final case class FractionAbove[M] private[Signal] (metric: HistogramDef[?], filter: Filter[M], bound: Double)
-      extends Fraction:
-    def base: Filter[M] = filter
-
-  /** The `q`-quantile (e.g. `0.99`) of the observations matching `filter`, interpolated within buckets the way
-    * Prometheus' `histogram_quantile` does.
-    */
-  final case class Quantile[M, A] private[Signal] (metric: HistogramDef[A], filter: Filter[M], q: Double)
-      extends Measure[A]
-
-  /** Mean of the observations matching `filter`: sum / count. */
-  final case class Mean[M, A] private[Signal] (metric: HistogramDef[A], filter: Filter[M]) extends Measure[A]
-
-  def count(metric: MetricDef[?])(filter: Filter[metric.type]): Count[metric.type] =
-    new Count(metric, filter)
-
-  def ratio(metric: MetricDef[?])(base: Filter[metric.type], subset: Filter[metric.type]): Ratio[metric.type] =
-    new Ratio(metric, base, subset)
-
-  def quantile[A](metric: HistogramDef[A])(q: Double, filter: Filter[metric.type]): Quantile[metric.type, A] =
-    new Quantile(metric, filter, q)
-
-  def mean[A](metric: HistogramDef[A])(filter: Filter[metric.type]): Mean[metric.type, A] =
-    new Mean(metric, filter)
-
-  def fractionAbove[A](metric: HistogramDef[A])(bound: A, filter: Filter[metric.type]): FractionAbove[metric.type] =
-    new FractionAbove(metric, filter, metric.kind.toDouble(bound))
+/** Signals live in the `signal` module, shared with dashboards. */
+export oac4s.signal.Signal
 
 enum Severity:
   case Warning, Critical
@@ -167,11 +109,7 @@ object Alert:
         pendingFor: Option[FiniteDuration] = None,
         labels: Map[String, String] = Map.empty
     ): Either[String, Ratio] =
-      val boundErrors = signal match
-        case Signal.FractionAbove(h, _, b) if !h.bounds.contains(b) =>
-          List(s"bound $b is not a bucket boundary of ${h.name} (${h.bounds.mkString(", ")})")
-        case _ => Nil
-      validated(id, common(id, window, pendingFor) ++ minEventsErrors(minEvents) ++ boundErrors)(
+      validated(id, common(id, window, pendingFor) ++ minEventsErrors(minEvents) ++ signal.validate)(
         new Ratio(id, description, signal, window, critical, warning, comparator, minEvents, pendingFor, labels)
       )
 
@@ -229,10 +167,7 @@ object Alert:
       val thresholds = (crit :: warn.toList).collect {
         case t if !java.lang.Double.isFinite(t) => s"thresholds must be finite, got $t"
       }
-      val quantile = signal match
-        case Signal.Quantile(_, _, q) if !(q > 0 && q < 1) => List(s"quantile must be in (0, 1), got $q")
-        case _                                             => Nil
-      validated(id, common(id, window, pendingFor) ++ thresholds ++ quantile ++ minEventsErrors(minEvents))(
+      validated(id, common(id, window, pendingFor) ++ thresholds ++ signal.validate ++ minEventsErrors(minEvents))(
         new Measure(id, description, signal, window, crit, warn, comparator, minEvents, pendingFor, labels)
       )
 

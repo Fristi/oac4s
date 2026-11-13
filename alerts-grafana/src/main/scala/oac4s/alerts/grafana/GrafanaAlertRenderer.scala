@@ -11,7 +11,6 @@ import oac4s.alerts.*
 import oac4s.promql.PromQL
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
-import java.security.MessageDigest
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 
@@ -86,19 +85,10 @@ object GrafanaAlertRenderer:
       case _                => ""
     Map("summary" -> alert.description, "threshold" -> s"$threshold$unit")
 
-  private val MaxUidLength = 40
   private val mapper       = ObjectMapper()
 
-  /** Grafana UID: `[a-zA-Z0-9-_]`, at most 40 chars. Longer ids are truncated and suffixed with a hash so they
-    * stay unique and stable.
-    */
-  def uid(raw: String): String =
-    val s = raw.replaceAll("[^a-zA-Z0-9_-]", "_")
-    if s.length <= MaxUidLength then s
-    else
-      val hash = MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8))
-        .take(4).map(b => f"${b & 0xff}%02x").mkString
-      s"${s.take(MaxUidLength - hash.length - 1)}-$hash"
+  /** Grafana UID, see [[oac4s.grafana.GrafanaUid]]. */
+  def uid(raw: String): String = oac4s.grafana.GrafanaUid(raw)
 
   /** Threshold expression on `input`. The Java SDK's `expr` types don't implement `Dataquery`, so the typed
     * model is carried over as a generic one with identical JSON.
