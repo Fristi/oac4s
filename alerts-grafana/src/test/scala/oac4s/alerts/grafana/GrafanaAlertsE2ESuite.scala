@@ -11,9 +11,9 @@ import io.opentelemetry.sdk.metrics.SdkMeterProvider
 import io.opentelemetry.sdk.metrics.`export`.PeriodicMetricReader
 import io.opentelemetry.sdk.resources.Resource as OResource
 import munit.CatsEffectSuite
-import oac4s.CounterAlgebra
-import oac4s.alerts.testkit.{TestAlertRuntime, TestCounterAlgebra}
-import oac4s.otel4s.Otel4sCounterAlgebra
+import oac4s.{CounterAlgebra, HistogramAlgebra}
+import oac4s.alerts.testkit.{TestAlertRuntime, TestCounterAlgebra, TestHistogramAlgebra}
+import oac4s.otel4s.{Otel4sCounterAlgebra, Otel4sHistogramAlgebra}
 import oac4s.promql.PrometheusNaming
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.grafana.LgtmStackContainer
@@ -45,8 +45,9 @@ class GrafanaAlertsE2ESuite extends CatsEffectSuite:
 
   // Refund handler gets its own alert ids so its (non-)firing can be asserted in isolation.
   private val alerts = BillingAlerts.all ++ List(
-    BillingAlerts.failureRate(Handler.RefundEventHandler, id = "refund-webhook-failure-rate")
-  )
+    BillingAlerts.failureRate(Handler.RefundEventHandler, id = "refund-webhook-failure-rate"),
+    LatencyAlerts.slow(Handler.RefundEventHandler, id = "refund-webhook-slow")
+  ) ++ LatencyAlerts.all
 
   // Grafana evaluates on a 10s base tick; group intervals must be a multiple of it.
   private val renderer =
@@ -77,11 +78,27 @@ class GrafanaAlertsE2ESuite extends CatsEffectSuite:
   private val expected = Set(
     "invoice-webhook-failure-rate"      -> "warning",
     "invoice-webhook-failure-rate"      -> "critical",
-    "invoice-webhook-conversion-errors" -> "critical"
+    "invoice-webhook-conversion-errors" -> "critical",
+    "invoice-webhook-p99"               -> "warning",
+    "invoice-webhook-p99"               -> "critical",
+    "invoice-webhook-slow"              -> "critical",
+    "invoice-webhook-mean"              -> "critical"
   )
 
-  /** The scenario's emissions, written once against the core algebra so Grafana and the testkit see the same. */
-  private def emitScenario[F[_]: cats.Monad](alg: CounterAlgebra[F])(ctr: alg.Counter[WebhookHandlerResult.type, Long]): F[Unit] =
+  private val invLat = List(WebhookHandlerDuration.handler := Handler.InvoiceEventHandler)
+  private val refLat = List(WebhookHandlerDuration.handler := Handler.RefundEventHandler)
+
+  /** One fast observation per handler, so Prometheus has a first sample for `increase()` to start from. The testkit
+    * sees it too; the scenario's outcome doesn't depend on whether it is counted.
+    */
+  private def latencyBaseline[F[_]: cats.Monad](hal: HistogramAlgebra[F])(h: hal.Histogram[WebhookHandlerDuration.type, Double]): F[Unit] =
+    List(invLat, refLat).traverse_(l => hal.record(h, 0.05, l*))
+
+  /** The scenario's emissions, written once against the core algebras so Grafana and the testkit see the same. */
+  private def emitScenario[F[_]: cats.Monad](alg: CounterAlgebra[F], hal: HistogramAlgebra[F])(
+      ctr: alg.Counter[WebhookHandlerResult.type, Long],
+      h: hal.Histogram[WebhookHandlerDuration.type, Double]
+  ): F[Unit] =
     for
       // Invoice: 40 events, 20 failed (8 conversion errors) -> 50% failure rate, above the 20-event cutoff.
       _ <- alg.add(ctr, 20L, invOk*)
@@ -89,6 +106,11 @@ class GrafanaAlertsE2ESuite extends CatsEffectSuite:
       _ <- alg.add(ctr, 12L, invOth*)
       // Refund: 100% failure but only 5 events -> below cutoff, must not fire.
       _ <- alg.add(ctr, 5L, refErr*)
+      // Invoice latency: 10 x 50ms, 10 x 3s -> p99 in (1s, 5s] (~4.9s), 50% slower than 300ms, mean ~1.5s.
+      _ <- List.fill(10)(0.05).traverse_(v => hal.record(h, v, invLat*))
+      _ <- List.fill(10)(3.0).traverse_(v => hal.record(h, v, invLat*))
+      // Refund latency: all fast -> nothing slower than 300ms.
+      _ <- List.fill(5)(0.05).traverse_(v => hal.record(h, v, refLat*))
     yield ()
 
   /** Firing set predicted by the in-memory testkit. */
@@ -96,8 +118,11 @@ class GrafanaAlertsE2ESuite extends CatsEffectSuite:
     for
       rt  <- TestAlertRuntime.manual[IO](alerts)
       alg  = TestCounterAlgebra[IO](rt.recorder)
+      hal  = TestHistogramAlgebra[IO](rt.recorder)
       ctr <- alg.counter(WebhookHandlerResult)
-      _   <- emitScenario(alg)(ctr)
+      h   <- hal.histogram(WebhookHandlerDuration)
+      _   <- latencyBaseline(hal)(h)
+      _   <- emitScenario(alg, hal)(ctr, h)
       _   <- rt.advance(1.minute)
       f   <- rt.firing
     yield f.map((id, sev) => id -> sev.toString.toLowerCase)
@@ -174,11 +199,11 @@ class GrafanaAlertsE2ESuite extends CatsEffectSuite:
       )
     yield ()
 
-  /** Number of series of the counter, queried through Grafana's proxy to the Prometheus data source. */
-  private def seriesCount(grafanaUrl: String): IO[Option[Int]] =
+  /** Number of series named `series`, queried through Grafana's proxy to the Prometheus data source. */
+  private def seriesCount(grafanaUrl: String, series: String): IO[Option[Int]] =
     getJson(
       s"$grafanaUrl/api/datasources/proxy/uid/$DatasourceUid/api/v1/query?query=" +
-        URLEncoder.encode(PrometheusNaming.counterName(WebhookHandlerResult), StandardCharsets.UTF_8)
+        URLEncoder.encode(series, StandardCharsets.UTF_8)
     ).map(_.hcursor.downField("data").downField("result").values.map(_.size))
 
   /** Set of `(alert_id, severity)` Grafana currently has firing. */
@@ -215,13 +240,21 @@ class GrafanaAlertsE2ESuite extends CatsEffectSuite:
             otel  <- OtelJava.fromJOpenTelemetry[IO](jsdk)
             meter <- otel.meterProvider.get("billing-service")
             alg    = Otel4sCounterAlgebra[IO](meter)
-            ctr   <- alg.counter(WebhookHandlerResult) // same definition the alerts are built on
-            // Baseline sample at 0 so increase() has two points per series; wait until it reached Prometheus.
+            hal    = Otel4sHistogramAlgebra[IO](meter)
+            ctr   <- alg.counter(WebhookHandlerResult) // same definitions the alerts are built on
+            h     <- hal.histogram(WebhookHandlerDuration)
+            // Baseline samples so increase() has two points per series; wait until they reached Prometheus.
             _ <- sets.traverse_(a => alg.add(ctr, 0L, a*))
+            _ <- latencyBaseline(hal)(h)
             _ <- flush(jsdk)
-            n <- eventually(30.seconds)(seriesCount(grafanaUrl))(_.contains(sets.size))
+            n <- eventually(30.seconds)(seriesCount(grafanaUrl, PrometheusNaming.counterName(WebhookHandlerResult)))(_.contains(sets.size))
             _  = assertEquals(n, Some(sets.size), "metric naming mismatch or baseline not ingested")
-            _ <- emitScenario(alg)(ctr)
+            hn <- eventually(30.seconds)(seriesCount(grafanaUrl, PrometheusNaming.eventsName(WebhookHandlerDuration)))(_.contains(2))
+            _  = assertEquals(hn, Some(2), "histogram naming mismatch or baseline not ingested")
+            // The le label format the fraction-above query relies on.
+            le <- seriesCount(grafanaUrl, s"""${PrometheusNaming.histogramName(WebhookHandlerDuration)}_bucket{le="${PrometheusNaming.leValue(0.3)}"}""")
+            _  = assertEquals(le, Some(2), "le label format mismatch")
+            _ <- emitScenario(alg, hal)(ctr, h)
             _ <- flush(jsdk)
           yield ()
         }

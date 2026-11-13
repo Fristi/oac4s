@@ -1,6 +1,6 @@
 package oac4s.context
 
-import oac4s.{CounterDef, LabelKey, LabelValue}
+import oac4s.{LabelKey, LabelValue, MetricDef}
 
 /** A shared label key with an encoded value from its closed set. Only created via `key := value`. */
 final class ContextValue private[context] (val key: LabelKey[?], val value: String):
@@ -19,7 +19,7 @@ final class ContextLabels private (private val underlying: Map[LabelKey[?], Stri
   def get(key: LabelKey[?]): Option[String] = underlying.get(key)
 
   /** The labels of `definition` declared from a shared key that has a value in scope; others are omitted. */
-  def labelsFor(definition: CounterDef[?]): List[LabelValue[definition.type]] =
+  def labelsFor(definition: MetricDef[?]): List[LabelValue[definition.type]] =
     definition.labels.flatMap(l => l.shared.flatMap(get).map(new LabelValue[definition.type](l.key, _)))
 
   /** Key name -> encoded value; for debugging and assertions. */

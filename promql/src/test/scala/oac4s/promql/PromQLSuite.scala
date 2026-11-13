@@ -46,3 +46,21 @@ class PromQLSuite extends munit.FunSuite:
     assertEquals(PromQL.duration(90.seconds), "90s")
     assertEquals(PromQL.duration(2.hours), "2h")
     assertEquals(PromQL.duration(1500.millis), "1500ms")
+
+  test("histograms: classic series names, le formatting and bucket selections"):
+    object Latency
+        extends oac4s.HistogramDef[Double]("http.server.duration", ValueKind.DoubleKind.withUnit("s"), List(0.3, 1.0)):
+      val outcome = label[Outcome]("outcome")
+    assertEquals(PrometheusNaming.histogramName(Latency), "http_server_duration_seconds")
+    assertEquals(PrometheusNaming.eventsName(Latency), "http_server_duration_seconds_count")
+    assertEquals(PrometheusNaming.eventsName(Weird), "weird_total")
+    assertEquals(List(0.3, 1.0, 250.0, 0.0000001).map(PrometheusNaming.leValue), List("0.3", "1", "250", "0.0000001"))
+    assertEquals(
+      PromQL.bucketIncrease(Latency, Latency.outcome === Outcome.Ok, 5.minutes),
+      """sum by (le) (increase(http_server_duration_seconds_bucket{outcome="ok"}[5m]))"""
+    )
+    assertEquals(
+      PromQL.bucketIncrease(Latency, Filter.All(), 1.0, 5.minutes),
+      """sum(increase(http_server_duration_seconds_bucket{le="1"}[5m]))"""
+    )
+    assertEquals(PromQL.sumIncrease(Latency, Filter.All(), 5.minutes), "sum(increase(http_server_duration_seconds_sum[5m]))")

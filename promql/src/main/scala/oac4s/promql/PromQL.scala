@@ -1,11 +1,12 @@
 package oac4s.promql
 
-import oac4s.CounterDef
+import oac4s.{CounterDef, HistogramDef, MetricDef}
 import oac4s.filter.Filter
 import scala.concurrent.duration.FiniteDuration
 
 /** Maps OpenTelemetry metric names to the names Prometheus stores them under. Mirrors Prometheus' default OTLP
-  * translation strategy (`UnderscoreEscapingWithSuffixes`) for monotonic sums (counters).
+  * translation strategy (`UnderscoreEscapingWithSuffixes`) for monotonic sums (counters) and explicit-bucket
+  * histograms (classic `_bucket` / `_sum` / `_count` series).
   */
 object PrometheusNaming:
   private val unitSuffixes: Map[String, String] = Map(
@@ -34,12 +35,29 @@ object PrometheusNaming:
     case "d"   => "day"
     case other => unitSuffixes.getOrElse(other, sanitize(other))
 
-  def counterName(d: CounterDef[?]): String =
-    val base     = sanitize(d.name)
-    val withUnit = unitSuffix(d.effectiveUnit).fold(base)(s => if base.endsWith(s"_$s") then base else s"${base}_$s")
-    if withUnit.endsWith("_total") then withUnit else s"${withUnit}_total"
+  private def withUnit(d: MetricDef[?]): String =
+    val base = sanitize(d.name)
+    unitSuffix(d.effectiveUnit).fold(base)(s => if base.endsWith(s"_$s") then base else s"${base}_$s")
 
-/** Translates the backend-neutral [[Filter]] AST (and counter selections over it) to PromQL. */
+  def counterName(d: CounterDef[?]): String =
+    val n = withUnit(d)
+    if n.endsWith("_total") then n else s"${n}_total"
+
+  /** Base name of a histogram; its series are `<base>_bucket`, `<base>_sum` and `<base>_count`. */
+  def histogramName(d: HistogramDef[?]): String = withUnit(d)
+
+  /** The series counting events of `d`: a counter's `_total`, a histogram's `_count`. */
+  def eventsName(d: MetricDef[?]): String = d match
+    case c: CounterDef[?]   => counterName(c)
+    case h: HistogramDef[?] => s"${histogramName(h)}_count"
+
+  /** Value of the `le` label of the bucket with upper bound `bound`, formatted like Prometheus' OTLP translation
+    * (Go's `FormatFloat(bound, 'f', -1, 64)`): `0.3`, `1`, `250`.
+    */
+  def leValue(bound: Double): String =
+    BigDecimal(bound).bigDecimal.stripTrailingZeros.toPlainString
+
+/** Translates the backend-neutral [[Filter]] AST (and metric selections over it) to PromQL. */
 object PromQL:
   def duration(d: FiniteDuration): String =
     val ms    = d.toMillis
@@ -66,13 +84,35 @@ object PromQL:
       case other            => sys.error(s"unexpected filter atom: $other")
     }.mkString(",")
 
-  def selector(metric: CounterDef[?], f: Filter[?]): String =
+  def selector(series: String, f: Filter[?]): String =
     val m = matchers(f)
-    if m.isEmpty then PrometheusNaming.counterName(metric) else s"${PrometheusNaming.counterName(metric)}{$m}"
+    if m.isEmpty then series else s"$series{$m}"
+
+  /** Selects the events of `metric` (see [[PrometheusNaming.eventsName]]). */
+  def selector(metric: MetricDef[?], f: Filter[?]): String = selector(PrometheusNaming.eventsName(metric), f)
 
   /** Total increase of the matching series over the window. */
-  def increase(metric: CounterDef[?], f: Filter[?], window: FiniteDuration): String =
-    s"sum(increase(${selector(metric, f)}[${duration(window)}]))"
+  def increase(series: String, f: Filter[?], window: FiniteDuration): String =
+    s"sum(increase(${selector(series, f)}[${duration(window)}]))"
+
+  /** Number of events of `metric` matching `f` within the window. */
+  def increase(metric: MetricDef[?], f: Filter[?], window: FiniteDuration): String =
+    increase(PrometheusNaming.eventsName(metric), f, window)
+
+  /** Increase of `h`'s buckets, kept apart by `le`: the input of `histogram_quantile`. */
+  def bucketIncrease(h: HistogramDef[?], f: Filter[?], window: FiniteDuration): String =
+    s"sum by (le) (increase(${selector(s"${PrometheusNaming.histogramName(h)}_bucket", f)}[${duration(window)}]))"
+
+  /** Increase of the single bucket of `h` with upper bound `bound`. */
+  def bucketIncrease(h: HistogramDef[?], f: Filter[?], bound: Double, window: FiniteDuration): String =
+    val m      = matchers(f)
+    val le     = s"le=${quote(PrometheusNaming.leValue(bound))}"
+    val series = s"${PrometheusNaming.histogramName(h)}_bucket{${if m.isEmpty then le else s"$m,$le"}}"
+    s"sum(increase($series[${duration(window)}]))"
+
+  /** Increase of `h`'s observation sum. */
+  def sumIncrease(h: HistogramDef[?], f: Filter[?], window: FiniteDuration): String =
+    increase(s"${PrometheusNaming.histogramName(h)}_sum", f, window)
 
   /** Number literal without a trailing `.0` for whole values. */
   def num(d: Double): String =

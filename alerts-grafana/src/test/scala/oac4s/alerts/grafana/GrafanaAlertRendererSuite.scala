@@ -22,6 +22,41 @@ class GrafanaAlertRendererSuite extends munit.FunSuite:
         s"""(sum(increase($m{handler="InvoiceEventHandler"}[15m])) >= 20)"""
     )
 
+
+  private val d = "billing_service_webhook_handler_duration_seconds"
+  private val inv = """handler="InvoiceEventHandler""""
+
+  test("quantile: histogram_quantile over bucket increases, gated on minEvents"):
+    assertEquals(
+      PromQLSignal.query(LatencyAlerts.p99(Handler.InvoiceEventHandler)),
+      s"""histogram_quantile(0.99, sum by (le) (increase(${d}_bucket{$inv}[5m]))) and on() """ +
+        s"""(sum(increase(${d}_count{$inv}[5m])) >= 10)"""
+    )
+
+  test("fraction above: one minus the bucket's share, no data without observations"):
+    assertEquals(
+      PromQLSignal.query(LatencyAlerts.slow(Handler.InvoiceEventHandler)),
+      s"""(1 - (sum(increase(${d}_bucket{$inv,le="0.3"}[5m])) / sum(increase(${d}_count{$inv}[5m])))) and on() """ +
+        s"""(sum(increase(${d}_count{$inv}[5m])) > 0)"""
+    )
+
+  test("mean: sum over count; measure thresholds are annotated with the unit"):
+    val a = LatencyAlerts.mean(Handler.InvoiceEventHandler)
+    assertEquals(
+      PromQLSignal.query(a),
+      s"""(sum(increase(${d}_sum{$inv}[5m])) / sum(increase(${d}_count{$inv}[5m]))) and on() """ +
+        s"""(sum(increase(${d}_count{$inv}[5m])) > 0)"""
+    )
+    val rule = json(renderer.rules(a).head.toJSON).hcursor
+    assertEquals(rule.downField("annotations").downField("threshold").as[String], Right("1.0 s"))
+
+  test("count and ratio on a histogram use its _count series"):
+    val a = Alert.Count.unsafeFrom(
+      "no-webhooks", "no webhooks handled", Signal.count(WebhookHandlerDuration)(Filter.All()), 10.minutes,
+      critical = 1, comparator = Comparator.Below
+    )
+    assertEquals(PromQLSignal.query(a), s"""(sum(increase(${d}_count[10m])) or vector(0))""")
+
   test("count alert defaults to zero"):
     assertEquals(
       PromQLSignal.query(BillingAlerts.conversionErrors(Handler.InvoiceEventHandler)),

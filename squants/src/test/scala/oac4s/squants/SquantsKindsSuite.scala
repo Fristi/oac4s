@@ -4,13 +4,15 @@ import _root_.squants.information.{Bytes, Information, Kibibytes}
 import _root_.squants.time.{Milliseconds, Seconds, Time}
 import cats.effect.IO
 import munit.CatsEffectSuite
-import oac4s.CounterDef
-import oac4s.otel4s.Otel4sCounterAlgebra
+import oac4s.{CounterDef, HistogramDef}
+import oac4s.otel4s.{Otel4sCounterAlgebra, Otel4sHistogramAlgebra}
 import org.typelevel.otel4s.oteljava.testkit.metrics.MetricsTestkit
 import scala.jdk.CollectionConverters.*
 
 object ResponseSize extends CounterDef[Information]("http.response.size", SquantsKinds.long(Bytes, "By"))
 object BusyTime     extends CounterDef[Time]("worker.busy", SquantsKinds.double(Seconds, "s"))
+object Latency
+    extends HistogramDef[Time]("http.duration", SquantsKinds.double(Seconds, "s"), List(Milliseconds(50), Milliseconds(250), Seconds(1)))
 
 class SquantsKindsSuite extends CatsEffectSuite:
   test("information is recorded as whole bytes with unit By"):
@@ -44,3 +46,21 @@ class SquantsKindsSuite extends CatsEffectSuite:
 
   test("a counter only accepts quantities of its own dimension"):
     assert(compileErrors("(alg: Otel4sCounterAlgebra[IO], c: alg.Counter[ResponseSize.type, Information]) => alg.add(c, Seconds(1))").nonEmpty)
+
+  test("histogram boundaries and observations are given in any time unit, recorded in seconds"):
+    MetricsTestkit.inMemory[IO]().use { kit =>
+      for
+        meter  <- kit.meterProvider.get("test")
+        alg     = Otel4sHistogramAlgebra[IO](meter)
+        h      <- alg.histogram(Latency)
+        _      <- alg.record(h, Milliseconds(100))
+        _      <- alg.record(h, Seconds(2))
+        points <- kit.collectMetrics
+      yield
+        val m  = points.find(_.getName == "http.duration").get
+        assertEquals(m.getUnit, "s")
+        val pt = m.getHistogramData.getPoints.asScala.head
+        assertEquals(pt.getBoundaries.asScala.map(_.doubleValue).toList, List(0.05, 0.25, 1.0))
+        assertEquals(pt.getCounts.asScala.map(_.longValue).toList, List(0L, 1L, 0L, 1L))
+        assertEqualsDouble(pt.getSum, 2.1, 1e-9)
+    }

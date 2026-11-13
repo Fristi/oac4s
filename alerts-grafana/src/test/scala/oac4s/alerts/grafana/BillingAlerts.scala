@@ -1,6 +1,6 @@
 package oac4s.alerts.grafana
 
-import oac4s.{CounterDef, LabelCodec, StringValued, ValueKind}
+import oac4s.{CounterDef, HistogramDef, LabelCodec, StringValued, ValueKind}
 import oac4s.alerts.*
 import oac4s.filter.*
 import scala.concurrent.duration.*
@@ -27,6 +27,16 @@ object WebhookHandlerResult
   val handler    = label[Handler]("handler")
   val outcome    = label[Outcome]("outcome")
   val errorClass = label[ErrorClass]("error_class")
+
+/** Handler latency, recorded in seconds. */
+object WebhookHandlerDuration
+    extends HistogramDef[Double](
+      "billing_service.webhook_handler_duration",
+      ValueKind.DoubleKind.withUnit("s"),
+      List(0.1, 0.3, 1.0, 5.0),
+      Some("Duration of webhook handler invocations")
+    ):
+  val handler = label[Handler]("handler")
 
 /** The two alerts from the original CDK config, parameterised by handler for testing. */
 object BillingAlerts:
@@ -59,3 +69,37 @@ object BillingAlerts:
 
   val all: List[Alert] =
     List(failureRate(Handler.InvoiceEventHandler), conversionErrors(Handler.InvoiceEventHandler))
+
+/** Latency alerts on [[WebhookHandlerDuration]]. */
+object LatencyAlerts:
+  def p99(h: Handler, id: String = "invoice-webhook-p99"): Alert =
+    Alert.Measure.unsafeFrom(
+      id = id,
+      description = s"$h p99 latency",
+      signal = Signal.quantile(WebhookHandlerDuration)(0.99, WebhookHandlerDuration.handler === h),
+      window = 5.minutes,
+      warning = Some(0.5),
+      critical = 2.0,
+      minEvents = Some(10)
+    )
+
+  def slow(h: Handler, id: String = "invoice-webhook-slow"): Alert =
+    Alert.Ratio.unsafeFrom(
+      id = id,
+      description = s"$h requests slower than 300ms",
+      signal = Signal.fractionAbove(WebhookHandlerDuration)(0.3, WebhookHandlerDuration.handler === h),
+      window = 5.minutes,
+      critical = Percent(10)
+    )
+
+  def mean(h: Handler, id: String = "invoice-webhook-mean"): Alert =
+    Alert.Measure.unsafeFrom(
+      id = id,
+      description = s"$h mean latency",
+      signal = Signal.mean(WebhookHandlerDuration)(WebhookHandlerDuration.handler === h),
+      window = 5.minutes,
+      critical = 1.0
+    )
+
+  val all: List[Alert] =
+    List(p99(Handler.InvoiceEventHandler), slow(Handler.InvoiceEventHandler), mean(Handler.InvoiceEventHandler))

@@ -60,7 +60,7 @@ final class GrafanaAlertRenderer[D <: GrafanaDatasource](
       .noDataState(RuleNoDataState.OK)
       .execErrState(RuleExecErrState.ERROR)
       .labels((alert.labels ++ Map("severity" -> sev, "alert_id" -> alert.id)).asJava)
-      .annotations(Map("summary" -> alert.description, "threshold" -> threshold.toString).asJava)
+      .annotations(GrafanaAlertRenderer.annotations(alert, threshold).asJava)
 
   def render(group: String, alerts: List[Alert]): RuleGroup =
     RuleGroupBuilder(group)
@@ -78,6 +78,13 @@ final class GrafanaAlertRenderer[D <: GrafanaDatasource](
 object GrafanaAlertRenderer:
   /** Data source UID Grafana reserves for server-side expressions. */
   val ExprDatasourceUid = "__expr__"
+
+  /** `summary` and `threshold`; measure thresholds also carry the histogram's unit (e.g. `0.5 s`). */
+  def annotations(alert: Alert, threshold: Double): Map[String, String] =
+    val unit = alert match
+      case m: Alert.Measure => m.signal.metric.effectiveUnit.fold("")(u => s" $u")
+      case _                => ""
+    Map("summary" -> alert.description, "threshold" -> s"$threshold$unit")
 
   private val MaxUidLength = 40
   private val mapper       = ObjectMapper()

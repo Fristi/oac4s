@@ -8,10 +8,11 @@ val catsMtlVersion        = "1.6.0"
 val squantsVersion        = "1.8.3"
 val coulombVersion        = "0.9.1"
 val grafanaSdkVersion     = "v0.0.22"
+val datadogClientVersion  = "2.62.0"
 val munitCatsEffect       = "org.typelevel" %% "munit-cats-effect" % "2.1.0" % Test
 
 lazy val root = (project in file("."))
-  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, promql, alerts, alertsTestkit, alertsGrafana)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, promql, alerts, alertsTestkit, alertsGrafana, alertsDatadog)
 
 lazy val core = project
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
@@ -114,6 +115,17 @@ lazy val coulomb = project
       "com.manyangled" %% "coulomb-core"                    % coulombVersion,
       "com.manyangled" %% "coulomb-units"                   % coulombVersion,
       "org.typelevel"  %% "otel4s-oteljava-metrics-testkit" % otel4sVersion % Test,
+      munitCatsEffect
+    )
+  )
+
+/** Datadog monitors rendered with the official datadog-api-client models. */
+lazy val alertsDatadog = (project in file("alerts-datadog"))
+  .dependsOn(alerts)
+  .settings(
+    libraryDependencies ++= Seq(
+      "com.datadoghq"  % "datadog-api-client" % datadogClientVersion,
+      "io.circe"      %% "circe-parser"       % "0.14.14" % Test,
       munitCatsEffect
     )
   )

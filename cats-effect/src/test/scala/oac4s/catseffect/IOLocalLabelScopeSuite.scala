@@ -3,11 +3,11 @@ package oac4s.catseffect
 import cats.effect.{IO, Ref}
 import munit.CatsEffectSuite
 import oac4s.context.*
-import oac4s.{CounterDef, LabelCodec, LabelKey, ValueKind}
+import oac4s.{CounterDef, HistogramDef, LabelCodec, LabelKey, ValueKind}
 import oac4s.alerts.*
 import oac4s.filter.*
 import oac4s.alerts.testkit.{MetricRecorder, TestAlertRuntime, TestCounterAlgebra}
-import oac4s.otel4s.Otel4sCounterAlgebra
+import oac4s.otel4s.{Otel4sCounterAlgebra, Otel4sHistogramAlgebra}
 import org.typelevel.otel4s.oteljava.testkit.metrics.MetricsTestkit
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
@@ -22,6 +22,10 @@ val TenantKey = LabelKey[Tenant]("tenant")
 val RegionKey = LabelKey[Route]("region")
 
 object Requests extends CounterDef[Long]("requests", ValueKind.LongKind):
+  val route  = label[Route]("route")
+  val tenant = label(TenantKey)
+
+object Latency extends HistogramDef[Double]("latency", ValueKind.DoubleKind, List(0.5)):
   val route  = label[Route]("route")
   val tenant = label(TenantKey)
 
@@ -122,5 +126,23 @@ class IOLocalLabelScopeSuite extends CatsEffectSuite:
         assertEquals(
           pt.getAttributes.asMap.asScala.map((k, v) => k.getKey -> v.toString).toMap,
           Map("route" -> "Home", "tenant" -> "Acme")
+        )
+    }
+
+  test("otel4s histograms with a scope export the scoped labels"):
+    MetricsTestkit.inMemory[IO]().use { kit =>
+      for
+        meter  <- kit.meterProvider.get("test")
+        scope  <- IOLocalLabelScope.create
+        hal     = Otel4sHistogramAlgebra[IO](meter).withScope(scope)
+        h      <- hal.histogram(Latency)
+        _      <- scope.scoped(TenantKey := Tenant.Globex)(hal.record(h, 0.2, Latency.route := Route.Checkout))
+        points <- kit.collectMetrics
+      yield
+        val pt = points.find(_.getName == "latency").get.getHistogramData.getPoints.asScala.head
+        assertEquals(pt.getCount, 1L)
+        assertEquals(
+          pt.getAttributes.asMap.asScala.map((k, v) => k.getKey -> v.toString).toMap,
+          Map("route" -> "Checkout", "tenant" -> "Globex")
         )
     }

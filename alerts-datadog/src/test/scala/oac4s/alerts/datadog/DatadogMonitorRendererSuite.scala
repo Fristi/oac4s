@@ -1,0 +1,85 @@
+package oac4s.alerts.datadog
+
+import io.circe.Json
+import io.circe.parser.parse
+import oac4s.alerts.*
+import oac4s.filter.*
+import scala.concurrent.duration.*
+import scala.jdk.CollectionConverters.*
+
+class DatadogMonitorRendererSuite extends munit.FunSuite:
+  import Fixtures.*
+
+  private val renderer = DatadogMonitorRenderer(tags = List("service:billing"))
+  private def q(a: Alert)  = DatadogQuery.query(a).fold(e => fail(e), identity)
+  private def json(s: String): Json = parse(s).fold(throw _, identity)
+
+  test("counter queries: counts default to zero, ratios divide counts, tags are normalised"):
+    assertEquals(
+      q(errors),
+      "sum(last_1h):default_zero(sum:billing.webhook_result{outcome:failed AND handler IN (invoiceeventhandler,refundeventhandler)}.as_count()) > 5"
+    )
+    assertEquals(
+      q(failureRate),
+      "sum(last_15m):sum:billing.webhook_result{handler:invoiceeventhandler AND outcome:failed}.as_count() / " +
+        "sum:billing.webhook_result{handler:invoiceeventhandler}.as_count() > 0.05"
+    )
+
+  test("histogram queries: percentiles, threshold counts, mean and observation counts"):
+    assertEquals(q(p99), "percentile(last_5m):p99:billing.webhook_duration{handler:invoiceeventhandler} > 2")
+    assertEquals(
+      q(slow),
+      "sum(last_5m):count(v: v>0.3):billing.webhook_duration{*}.as_count() / count:billing.webhook_duration{*}.as_count() > 0.1"
+    )
+    assertEquals(
+      q(mean),
+      "sum(last_10m):sum:billing.webhook_duration{*}.as_count() / count:billing.webhook_duration{*}.as_count() > 1"
+    )
+    assertEquals(q(idle), "sum(last_30m):default_zero(count:billing.webhook_duration{*}.as_count()) < 1")
+
+  test("one monitor per alert with both thresholds and tags"):
+    val rendered = renderer.render("billing", List(errors, p99)).fold(e => fail(e.mkString), identity)
+    assertEquals(rendered.map(_.gate), List(None, None))
+    val m = json(DatadogMonitorRenderer.toJson(rendered(1).signal)).hcursor
+    assertEquals(m.downField("type").as[String], Right("query alert"))
+    assertEquals(m.downField("name").as[String], Right("[p99] p99 latency"))
+    assertEquals(m.downField("query").as[String], Right(q(p99)))
+    assertEquals(m.downField("options").downField("thresholds").downField("critical").as[Double], Right(2.0))
+    assertEquals(m.downField("options").downField("thresholds").downField("warning").as[Double], Right(0.5))
+    assertEquals(m.downField("options").downField("notify_no_data").as[Boolean], Right(false))
+    assertEquals(m.downField("tags").as[List[String]], Right(List("alert_id:p99", "alert_group:billing", "service:billing")))
+    assertEquals(
+      rendered(0).signal.getTags.asScala.toList,
+      List("alert_id:errors", "alert_group:billing", "team:billing", "service:billing")
+    )
+    assertEquals(rendered(0).composite(1L, 2L), None)
+
+  test("minEvents: silent signal and gate monitors, plus a composite created from their ids"):
+    val a = renderer.alert("billing", failureRate).fold(e => fail(e), identity)
+    assertEquals(a.signal.getName, "[failure-rate] Invoice failure rate (signal)")
+    assertEquals(
+      a.gate.map(_.getQuery),
+      Some("sum(last_15m):sum:billing.webhook_result{handler:invoiceeventhandler}.as_count() >= 20")
+    )
+    val c = a.composite(11L, 12L).get
+    assertEquals(c.getType.getValue, "composite")
+    assertEquals(c.getQuery, "11 && 12")
+    assertEquals(c.getMessage, "Invoice failure rate")
+    assertEquals(c.getName, "[failure-rate] Invoice failure rate")
+    // building a composite doesn't change later ones
+    assertEquals(a.composite(21L, 22L).get.getQuery, "21 && 22")
+    assertEquals(renderer.alert("billing", mean).toOption.flatMap(_.gate).map(_.getQuery),
+      Some("sum(last_10m):count:billing.webhook_duration{*}.as_count() >= 50"))
+
+  test("alerts Datadog can't express are reported"):
+    val p42 = Alert.Measure.unsafeFrom("p42", "", Signal.quantile(Latency)(0.42, Filter.All()), 5.minutes, critical = 1.0)
+    val odd = Alert.Count.unsafeFrom("odd", "", Signal.count(Results)(Filter.All()), 90.seconds, critical = 1)
+    val inverted = Alert.Count.unsafeFrom("inv", "", Signal.count(Results)(Filter.All()), 5.minutes, critical = 1, warning = Some(5))
+    val errs = renderer.render("g", List(p42, odd, inverted, errors)).left.getOrElse(Nil)
+    assertEquals(errs.size, 3, errs)
+    assert(errs(0).contains("p42") && errs(0).contains("quantiles"), errs(0))
+    assert(errs(1).contains("whole minutes"), errs(1))
+    assert(errs(2).contains("warning threshold below"), errs(2))
+
+  test("every fixture renders"):
+    assertEquals(renderer.render("billing", all).map(_.size), Right(all.size))

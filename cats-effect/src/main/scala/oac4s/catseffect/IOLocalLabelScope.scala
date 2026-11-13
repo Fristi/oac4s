@@ -2,8 +2,8 @@ package oac4s.catseffect
 
 import cats.Functor
 import cats.effect.{IO, IOLocal}
-import oac4s.CounterAlgebra
-import oac4s.context.{ContextLabels, ContextValue, ContextualCounterAlgebra, LabelScope}
+import oac4s.{CounterAlgebra, HistogramAlgebra}
+import oac4s.context.{ContextLabels, ContextValue, ContextualCounterAlgebra, ContextualHistogramAlgebra, LabelScope}
 
 /** [[LabelScope]] backed by an `IOLocal`: child fibers inherit the scope of their parent at fork time, and changes
   * made in a fiber never leak to its parent or siblings.
@@ -23,3 +23,8 @@ extension [F[_]: Functor, C[_, _]](alg: CounterAlgebra.Aux[F, C])
   /** Fills the metrics' shared ([[oac4s.LabelKey]]) labels from `scope` when recording. */
   def withScope(scope: LabelScope[F]): ContextualCounterAlgebra[F, C] =
     ContextualCounterAlgebra(alg, scope, [X, Y] => (fx: F[X], f: X => Y) => Functor[F].map(fx)(f))
+
+extension [F[_]: Functor, H[_, _]](alg: HistogramAlgebra.Aux[F, H])
+  /** Fills the histograms' shared ([[oac4s.LabelKey]]) labels from `scope` when recording. */
+  def withScope(scope: LabelScope[F]): ContextualHistogramAlgebra[F, H] =
+    ContextualHistogramAlgebra(alg, scope, [X, Y] => (fx: F[X], f: X => Y) => Functor[F].map(fx)(f))

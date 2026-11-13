@@ -4,8 +4,8 @@ import cats.data.Kleisli
 import cats.effect.{IO, Ref}
 import munit.CatsEffectSuite
 import oac4s.context.*
-import oac4s.{CounterDef, LabelCodec, LabelKey, ValueKind}
-import oac4s.alerts.testkit.{MetricRecorder, TestCounterAlgebra}
+import oac4s.{CounterDef, HistogramDef, LabelCodec, LabelKey, ValueKind}
+import oac4s.alerts.testkit.{MetricRecorder, TestCounterAlgebra, TestHistogramAlgebra}
 import scala.concurrent.duration.*
 
 enum Tenant derives LabelCodec:
@@ -14,6 +14,9 @@ enum Tenant derives LabelCodec:
 val TenantKey = LabelKey[Tenant]("tenant")
 
 object Requests extends CounterDef[Long]("requests", ValueKind.LongKind):
+  val tenant = label(TenantKey)
+
+object Latency extends HistogramDef[Double]("latency", ValueKind.DoubleKind, List(1.0)):
   val tenant = label(TenantKey)
 
 class LocalLabelScopeSuite extends CatsEffectSuite:
@@ -43,4 +46,22 @@ class LocalLabelScopeSuite extends CatsEffectSuite:
       Map("tenant" -> "Acme"),
       Map("tenant" -> "Globex"),
       Map.empty
+    ))
+
+  test("histograms pick up scoped labels on every series they record"):
+    for
+      ref <- Ref.of[IO, Vector[(String, Map[String, String])]](Vector.empty)
+      rec  = new MetricRecorder[F]:
+               def now: F[FiniteDuration] = Kleisli.pure(Duration.Zero)
+               def record(metric: String, labels: Map[String, String], delta: Double): F[Unit] =
+                 Kleisli.liftF(ref.update(_ :+ (metric -> labels)))
+      scope = LocalLabelScope.fromLocal[F]
+      hal   = TestHistogramAlgebra[F](rec).withScope(scope)
+      prog  = hal.histogram(Latency).flatMap(h => scope.scoped(TenantKey := Tenant.Acme)(hal.record(h, 2.0)))
+      _   <- prog.run(ContextLabels.empty)
+      ev  <- ref.get
+    yield assertEquals(ev, Vector(
+      "latency_bucket" -> Map("tenant" -> "Acme", "le" -> "+Inf"),
+      "latency_sum"    -> Map("tenant" -> "Acme"),
+      "latency_count"  -> Map("tenant" -> "Acme")
     ))

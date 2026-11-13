@@ -22,7 +22,7 @@ enum ValueKind[A]:
   case Contramap[A, B](base: ValueKind[B], f: A => B, otelUnit: Option[String]) extends ValueKind[A]
 
   /** The OpenTelemetry unit (UCUM, e.g. `"By"`, `"s"`) values of this kind are expressed in, if known. Used when the
-    * [[CounterDef]] doesn't set one explicitly.
+    * [[MetricDef]] doesn't set one explicitly.
     */
   final def unit: Option[String] = this match
     case c: Contramap[?, ?] => c.otelUnit
@@ -43,6 +43,17 @@ enum ValueKind[A]:
     case LongKind                      => p.long
     case DoubleKind                    => p.double
     case c: Contramap[A, b] @unchecked => p.contramap(c.base.select(p))(c.f)
+
+  /** Converts a value to the `Double` it is recorded as (after any [[contramap]]), e.g. to compare it with a
+    * threshold or bucket boundary.
+    */
+  final def toDouble: A => Double = select(ValueKind.DoubleView)
+
+object ValueKind:
+  private[oac4s] val DoubleView: Primitives[[X] =>> X => Double] = new:
+    def long: Long => Double                                     = _.toDouble
+    def double: Double => Double                                 = identity
+    def contramap[A, B](fa: A => Double)(f: B => A): B => Double = f.andThen(fa)
 
 /** Mix into an enum to choose the exact string each case is emitted / matched as (default: the case name).
   * {{{
@@ -98,7 +109,7 @@ object LabelCodec:
     })
 
 /** A label dimension shared by several metrics, e.g. the tenant a request is handled for. Metrics declare a label of
-  * it with [[CounterDef.label]]; the result is an ordinary, metric-scoped [[Label]]. Other modules (e.g. `context`)
+  * it with [[MetricDef.label]]; the result is an ordinary, metric-scoped [[Label]]. Other modules (e.g. `context`)
   * can recognise labels by the shared key they were declared from. Keys are compared by identity.
   * {{{
   * val TenantKey = LabelKey[Tenant]("tenant")
@@ -110,8 +121,8 @@ final class LabelKey[V](val key: String)(using val codec: LabelCodec[V]):
   override def toString: String = s"LabelKey($key)"
 
 /** A label (attribute key) owned by metric `M` whose values have type `V`. `M` is a phantom type, the singleton type
-  * of the owning [[CounterDef]], so labels of one metric cannot be used with another. Only created via
-  * [[CounterDef.label]].
+  * of the owning [[MetricDef]], so labels of one metric cannot be used with another. Only created via
+  * [[MetricDef.label]].
   */
 final class Label[M, V] private[oac4s] (val key: String, val shared: Option[LabelKey[V]])(using val codec: LabelCodec[V]):
   def :=(value: V): LabelValue[M] = new LabelValue(key, codec.encode(value))
@@ -128,16 +139,11 @@ final class LabelValue[M] private[oac4s] (val key: String, val value: String):
   override def hashCode: Int     = (key, value).##
   override def toString: String  = s"LabelValue($key,$value)"
 
-/** A pure, backend-independent description of a counter. The same definition is used to create the runtime
-  * instrument (via [[CounterAlgebra.counter]]) and to declare alerts on it.
-  *
-  * {{{
-  * object WebhookHandlerResult extends CounterDef[Long]("billing_service.webhook_handler_result", ValueKind.LongKind):
-  *   val handler = label[Handler]("handler")
-  *   val outcome = label[Outcome]("outcome")
-  * }}}
+/** A pure, backend-independent description of a metric: its name, value kind, unit and closed-set labels. The same
+  * definition is used to create the runtime instrument and to declare alerts on it. See [[CounterDef]] and
+  * [[HistogramDef]].
   */
-abstract class CounterDef[A](
+sealed abstract class MetricDef[A](
     val name: String,
     val kind: ValueKind[A],
     val description: Option[String] = None,
@@ -161,12 +167,63 @@ abstract class CounterDef[A](
   /** Labels declared on this metric, in declaration order. */
   final def labels: List[Label[this.type, ?]] = registered.toList
 
-  /** Upper bound on the number of time series this metric can produce: each label is either absent or one of its
+  /** Upper bound on the number of label sets this metric can produce: each label is either absent or one of its
     * values.
     */
-  final def maxSeries: BigInt = labels.map(l => BigInt(l.codec.values.size + 1)).product
+  final def maxLabelSets: BigInt = labels.map(l => BigInt(l.codec.values.size + 1)).product
+
+  /** Upper bound on the number of time series this metric can produce. */
+  def maxSeries: BigInt = maxLabelSets
 
   /** The unit the metric is exported with: the explicit [[unit]] if set, otherwise the one carried by [[kind]]. */
   final def effectiveUnit: Option[String] = unit.orElse(kind.unit)
 
+/** A monotonic counter. Created at runtime via [[CounterAlgebra.counter]].
+  *
+  * {{{
+  * object WebhookHandlerResult extends CounterDef[Long]("billing_service.webhook_handler_result", ValueKind.LongKind):
+  *   val handler = label[Handler]("handler")
+  *   val outcome = label[Outcome]("outcome")
+  * }}}
+  */
+abstract class CounterDef[A](
+    name: String,
+    kind: ValueKind[A],
+    description: Option[String] = None,
+    unit: Option[String] = None
+) extends MetricDef[A](name, kind, description, unit):
   override def toString: String = s"CounterDef($name)"
+
+/** A histogram with explicit bucket boundaries, given in the metric's own type and converted with its [[kind]] (so
+  * `Milliseconds(50)` works for a histogram recorded in seconds). Created at runtime via
+  * [[HistogramAlgebra.histogram]].
+  *
+  * {{{
+  * object RequestDuration
+  *     extends HistogramDef[Double]("http.server.duration", ValueKind.DoubleKind.withUnit("s"), List(0.05, 0.1, 0.3, 1.0)):
+  *   val route = label[Route]("route")
+  * }}}
+  *
+  * Throws `IllegalArgumentException` unless the boundaries are non-empty, finite and strictly increasing.
+  */
+abstract class HistogramDef[A](
+    name: String,
+    kind: ValueKind[A],
+    boundaries: List[A],
+    description: Option[String] = None,
+    unit: Option[String] = None
+) extends MetricDef[A](name, kind, description, unit):
+  /** Upper bounds of the finite buckets, in the recorded unit. An implicit `+Inf` bucket follows the last one. */
+  final val bounds: Vector[Double] = boundaries.iterator.map(kind.toDouble).toVector
+
+  require(bounds.nonEmpty, s"$name: histogram needs at least one bucket boundary")
+  require(bounds.forall(java.lang.Double.isFinite), s"$name: bucket boundaries must be finite, got ${bounds.mkString(", ")}")
+  require(
+    bounds.zip(bounds.drop(1)).forall(_ < _),
+    s"$name: bucket boundaries must be strictly increasing, got ${bounds.mkString(", ")}"
+  )
+
+  /** Each label set exports one series per bucket (including `+Inf`), plus `_sum` and `_count`. */
+  override def maxSeries: BigInt = maxLabelSets * (bounds.size + 3)
+
+  override def toString: String = s"HistogramDef($name)"

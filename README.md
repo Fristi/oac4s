@@ -60,33 +60,68 @@ val failureRate = Alert.Ratio.unsafeFrom( // or Alert.Ratio.from(...): Either[St
 )
 ```
 
-An `Alert` is either an `Alert.Count` (raw-count thresholds) or an `Alert.Ratio` (`Percent` thresholds, plus an
-optional `minEvents` cutoff). Both support `===` / `=!=` / `in` / `&&` filters, warning and critical thresholds,
-`Above` / `Below` comparators and `pendingFor`. Alerts are only built through validating factories: `from`
-returns an `Either`, and `unsafeFrom` throws for statically known definitions.
+An `Alert` is an `Alert.Count` (raw-count thresholds), an `Alert.Ratio` (`Percent` thresholds, plus an optional
+`minEvents` cutoff) or an `Alert.Measure` (a histogram quantile or mean, thresholds in the metric's own type). All
+support `===` / `=!=` / `in` / `&&` filters, warning and critical thresholds, `Above` / `Below` comparators and
+`pendingFor`. Alerts are only built through validating factories: `from` returns an `Either`, and `unsafeFrom`
+throws for statically known definitions.
+
+## Histograms
+
+A `HistogramDef` has the same closed, metric-scoped labels as a `CounterDef`, plus explicit bucket boundaries given
+in the metric's own type. Record with any `HistogramAlgebra[F]` (`Otel4sHistogramAlgebra`, `TestHistogramAlgebra`,
+`withScope` for contextual labels):
+
+```scala
+object WebhookDuration
+    extends HistogramDef[Time]("billing_service.webhook_duration", SquantsKinds.double(Seconds, "s"),
+                               List(Milliseconds(100), Milliseconds(300), Seconds(1), Seconds(5))):
+  val handler = label[Handler]("handler")
+
+for
+  h <- hal.histogram(WebhookDuration)
+  _ <- hal.record(h, Milliseconds(420), WebhookDuration.handler := Handler.InvoiceEventHandler)
+yield ()
+```
+
+Alerts on histograms:
+
+| Signal                                  | Alert            | Example                          |
+|-----------------------------------------|------------------|----------------------------------|
+| `Signal.quantile(h)(0.99, filter)`      | `Alert.Measure`  | p99 latency above `Seconds(2)`   |
+| `Signal.mean(h)(filter)`                | `Alert.Measure`  | mean payload above 1 MB          |
+| `Signal.fractionAbove(h)(bound, filter)`| `Alert.Ratio`    | more than 1% slower than 300ms   |
+| `Signal.count(h)(filter)`               | `Alert.Count`    | traffic dropped (`Below`)        |
+| `Signal.ratio(h)(base, subset)`         | `Alert.Ratio`    | share of observations for a label|
+
+Quantiles are interpolated within buckets (as Prometheus' `histogram_quantile` does), so their accuracy depends on the
+boundaries. `fractionAbove` is exact, and its bound must be one of the boundaries, which makes it the better fit for
+SLO-style alerts. Measures and fractions have no value without observations in the window, so they never fire on
+idle traffic; `minEvents` raises that cutoff.
 
 ## Modules
 
 | Module              | Purpose                                                                       | Status   |
 |---------------------|-------------------------------------------------------------------------------|----------|
-| `core`              | `CounterDef`, closed-set and shared (`LabelKey`) labels, `CounterAlgebra[F]`  | ✅       |
+| `core`              | `CounterDef`, `HistogramDef`, closed-set and shared (`LabelKey`) labels, `CounterAlgebra[F]`, `HistogramAlgebra[F]` | ✅ |
 | `context`           | Fills shared labels from the ambient scope (`LabelScope`, `withScope`)        | ✅       |
-| `otel4s`            | Metrics backend on [otel4s](https://github.com/typelevel/otel4s) (OTLP)       | ✅       |
-| `squants`           | Typed counter values from [squants](https://github.com/typelevel/squants), any unit of measure | ✅ |
-| `coulomb`           | Typed counter values from [coulomb](https://github.com/erikerlandson/coulomb), any unit, converted between compatible units | ✅ |
+| `otel4s`            | Metrics backend on [otel4s](https://github.com/typelevel/otel4s) (OTLP), counters and histograms | ✅ |
+| `squants`           | Typed metric values from [squants](https://github.com/typelevel/squants), any unit of measure | ✅ |
+| `coulomb`           | Typed metric values from [coulomb](https://github.com/erikerlandson/coulomb), any unit, converted between compatible units | ✅ |
 | `cats-effect`       | `LabelScope` on `IOLocal`                                                     | ✅       |
 | `cats-mtl`          | `LabelScope` on a cats-mtl `Local` (tagless final, `Kleisli`, ...)            | ✅       |
 | `alerts`            | Backend-neutral alert model and the `AlertRenderer[Out]` interface            | ✅       |
 | `alerts-testkit`    | In-memory metrics plus alert evaluation with a manually advanced clock        | ✅       |
 | `filter`            | Backend-neutral label filter AST (`===`, `=!=`, `in`, `&&`)                 | ✅       |
-| `promql`            | Translates filters and counter selections to PromQL; Prometheus metric naming | ✅       |
+| `promql`            | Translates filters and metric selections to PromQL; Prometheus metric naming  | ✅       |
 | `alerts-grafana`    | Grafana-managed alert rules via the Grafana Foundation SDK (Prometheus data sources) | ✅  |
+| `alerts-datadog`    | Datadog monitors via the official `datadog-api-client` models                 | ✅       |
 | `prometheus`        | Native Prometheus client metrics backend                                      | planned  |
 | `datadog4s`         | Metrics backend on datadog4s                                                  | planned  |
-| `alerts-datadog`    | Renders alerts to Datadog monitors                                            | planned  |
 | `zio`               | `LabelScope` on `FiberRef`, metrics on zio-telemetry                          | planned  |
 
-To add a metrics backend, implement `CounterAlgebra[F]`. To add an alert target, implement `AlertRenderer[Out]`.
+To add a metrics backend, implement `CounterAlgebra[F]` and `HistogramAlgebra[F]`. To add an alert target, implement
+`AlertRenderer[Out]`.
 
 ## Contextual labels
 
@@ -182,6 +217,43 @@ match metrics exported through otel4s.
 
 Filters are a backend-neutral AST in `oac4s.filter`. `oac4s.promql` translates them to PromQL label matchers.
 
+Histogram signals become `histogram_quantile(...)` over `_bucket`, `1 - bucket{le=...} / _count`, `_sum / _count`
+and `_count`, gated so windows without observations return no data.
+
+## Datadog monitors
+
+`alerts-datadog` builds monitors with the official
+[datadog-api-client](https://github.com/DataDog/datadog-api-client-java) models, for metrics sent to Datadog over
+OTLP (names kept, attributes as tags, histograms as distributions):
+
+```scala
+import oac4s.alerts.datadog.*
+
+val renderer = DatadogMonitorRenderer(tags = List("service:billing"))
+renderer.render("billing", List(failureRate, p99))   // Either[List[String], List[DatadogAlert]]
+DatadogMonitorRenderer.toJson(monitor)              // body for POST /api/v1/monitor
+```
+
+Each alert is one `query alert` monitor with both thresholds:
+
+| Signal          | Datadog query                                                        |
+|-----------------|----------------------------------------------------------------------|
+| `count`         | `sum(last_15m):default_zero(sum:m{tags}.as_count())`                 |
+| `ratio`         | `sum(last_15m):sum:m{base,subset}.as_count() / sum:m{base}.as_count()` |
+| `quantile`      | `percentile(last_5m):p99:h{tags}` (p50, p75, p90, p95, p99 only)     |
+| `fractionAbove` | `sum(last_5m):count(v: v>0.3):h{tags}.as_count() / count:h{tags}.as_count()` |
+| `mean`          | `sum(last_5m):sum:h{tags}.as_count() / count:h{tags}.as_count()`     |
+
+Datadog queries can't be gated on a second condition, so an alert with `minEvents` becomes a silent `signal` and
+`gate` monitor plus a notifying composite. Composites refer to monitors by id, so create `signal` and `gate` first
+and then `alert.composite(signalId, gateId)`. Alerts Datadog can't express (other quantiles, windows that aren't
+whole minutes, a warning beyond the critical threshold) are returned as `Left`.
+
+Datadog computes percentiles from DDSketch (about 1% relative error) instead of buckets, so values can differ
+slightly from the testkit, which follows PromQL. `DatadogValidateSuite` checks every rendered monitor against
+`POST /api/v1/monitor/validate` when `DD_API_KEY` and `DD_APP_KEY` are set. Worth adding later: `anomalies()` and
+`forecast()` monitors, and SLO objects with burn-rate alerts.
+
 ## Testing alerts
 
 ```scala
@@ -198,7 +270,8 @@ yield ...
 
 The testkit evaluates exactly the PromQL that `alerts-grafana` queries, without Prometheus' `increase()`
 extrapolation. It also exposes per-rule `states` (Inactive / Pending / Firing), a transition `history` and the
-current signal `value`. An end-to-end suite (`alerts-grafana`, needs Docker) runs one scenario through both the
+current signal `value`. Use `TestHistogramAlgebra` for histograms; quantiles follow `histogram_quantile`. An
+end-to-end suite (`alerts-grafana`, needs Docker) runs one counter and histogram scenario through both the
 testkit and a single `grafana/otel-lgtm` container (Grafana evaluating against its bundled Prometheus), fed via
 otel4s and OTLP, and checks that the same alerts fire in each.
 
