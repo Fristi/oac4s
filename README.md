@@ -101,6 +101,8 @@ idle traffic; `minEvents` raises that cutoff.
 
 ## Modules
 
+All library modules live under `modules/`; a runnable end-to-end example is in [`example/`](example/README.md).
+
 | Module              | Purpose                                                                       | Status   |
 |---------------------|-------------------------------------------------------------------------------|----------|
 | `core`              | `CounterDef`, `HistogramDef`, closed-set and shared (`LabelKey`) labels, `CounterAlgebra[F]`, `HistogramAlgebra[F]` | ✅ |
@@ -120,6 +122,7 @@ idle traffic; `minEvents` raises that cutoff.
 | `grafana`           | Grafana data sources and UIDs, shared by alert and dashboard renderers        | ✅       |
 | `dashboards`        | Backend-neutral dashboards: variables on shared label keys, widgets over signals | ✅    |
 | `dashboards-grafana`| Grafana dashboards via the Grafana Foundation SDK (Prometheus data sources)   | ✅       |
+| `grafana-provisioner` | Plan/apply a committed lock dir of dashboards and rule groups to Grafana over its HTTP API | ✅ |
 | `prometheus`        | Native Prometheus client metrics backend                                      | planned  |
 | `datadog4s`         | Metrics backend on datadog4s                                                  | planned  |
 | `zio`               | `LabelScope` on `FiberRef`, metrics on zio-telemetry                          | planned  |
@@ -332,4 +335,6 @@ Scala 3.9, sbt 2.
 ```sh
 sbt test
 sbt "alertsGrafana/Test/runMain oac4s.alerts.grafana.printRules"   # print example rule group JSON
+sbt grafanaGenerate                                               # render example alerts/dashboard into example/grafana/generated
+sbt grafanaPlan / grafanaApply                                    # dry run / apply them to the example Grafana (example/README.md)
 ```

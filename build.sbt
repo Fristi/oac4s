@@ -9,7 +9,8 @@ val squantsVersion        = "1.8.3"
 val coulombVersion        = "0.9.1"
 val grafanaSdkVersion     = "v0.0.22"
 val datadogClientVersion  = "2.62.0"
-val munitCatsEffect       = "org.typelevel" %% "munit-cats-effect" % "2.1.0" % Test
+val http4sVersion         = "0.23.38"
+val munitCatsEffect       ="org.typelevel" %% "munit-cats-effect" % "2.1.0" % Test
 
 /** Test dependencies for suites running against grafana/otel-lgtm. */
 val grafanaE2ETestDeps = Seq(
@@ -24,12 +25,12 @@ val grafanaE2ETestDeps = Seq(
 )
 
 lazy val root = (project in file("."))
-  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, exampleMetrics, exampleServer, exampleMonitoring)
 
-lazy val core = project
+lazy val core = (project in file("modules/core"))
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
-lazy val otel4s = project
+lazy val otel4s = (project in file("modules/otel4s"))
   .dependsOn(core)
   .settings(
     libraryDependencies ++= Seq(
@@ -40,31 +41,31 @@ lazy val otel4s = project
   )
 
 /** Backend-neutral label filter AST, shared by alerts and dashboards. */
-lazy val filter = project
+lazy val filter = (project in file("modules/filter"))
   .dependsOn(core)
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
 /** What is measured over a window (counts, ratios, quantiles, ...): the query model shared by alerts and dashboards. */
-lazy val signal = project
+lazy val signal = (project in file("modules/signal"))
   .dependsOn(core, filter)
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
 /** Translates filters and signals to PromQL; Prometheus metric naming. */
-lazy val promql = project
+lazy val promql = (project in file("modules/promql"))
   .dependsOn(filter, signal)
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
 /** Grafana pieces shared by alerts and dashboards: data sources and UIDs. */
-lazy val grafana = project
+lazy val grafana = (project in file("modules/grafana"))
   .settings(libraryDependencies += "com.grafana" % "grafana-foundation-sdk" % grafanaSdkVersion)
 
 /** Backend-neutral alert model on top of core metric definitions. */
-lazy val alerts = project
+lazy val alerts = (project in file("modules/alerts"))
   .dependsOn(core, filter, signal)
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
 /** In-memory alert evaluation driven by a manually advanced clock: test alerts without a metrics backend. */
-lazy val alertsTestkit = (project in file("alerts-testkit"))
+lazy val alertsTestkit = (project in file("modules/alerts-testkit"))
   .dependsOn(alerts)
   .settings(
     libraryDependencies ++= Seq(
@@ -74,7 +75,7 @@ lazy val alertsTestkit = (project in file("alerts-testkit"))
   )
 
 /** Grafana-managed alert rules built with the Grafana Foundation SDK; e2e-tested against grafana/otel-lgtm. */
-lazy val alertsGrafana = (project in file("alerts-grafana"))
+lazy val alertsGrafana = (project in file("modules/alerts-grafana"))
   .dependsOn(alerts, promql, grafana, otel4s % "test->compile", alertsTestkit % "test->compile")
   .settings(
     libraryDependencies ++= grafanaE2ETestDeps,
@@ -82,12 +83,12 @@ lazy val alertsGrafana = (project in file("alerts-grafana"))
   )
 
 /** Fills shared labels from the ambient scope: `LabelScope` and the `ContextualCounterAlgebra` decorator. */
-lazy val context = project
+lazy val context = (project in file("modules/context"))
   .dependsOn(core)
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
 /** Contextual labels backed by cats-effect's `IOLocal`. */
-lazy val catsEffect = (project in file("cats-effect"))
+lazy val catsEffect = (project in file("modules/cats-effect"))
   .dependsOn(context, alertsTestkit % "test->compile", otel4s % "test->compile")
   .settings(
     libraryDependencies ++= Seq(
@@ -98,7 +99,7 @@ lazy val catsEffect = (project in file("cats-effect"))
   )
 
 /** Contextual labels backed by a cats-mtl `Local`, for tagless-final stacks. */
-lazy val catsMtl = (project in file("cats-mtl"))
+lazy val catsMtl = (project in file("modules/cats-mtl"))
   .dependsOn(context, alertsTestkit % "test->compile")
   .settings(
     libraryDependencies ++= Seq(
@@ -108,7 +109,7 @@ lazy val catsMtl = (project in file("cats-mtl"))
   )
 
 /** Typed counter values from squants, for any unit of measure, mapped onto `Long` / `Double`. */
-lazy val squants = project
+lazy val squants = (project in file("modules/squants"))
   .dependsOn(core, otel4s % "test->compile")
   .settings(
     libraryDependencies ++= Seq(
@@ -119,7 +120,7 @@ lazy val squants = project
   )
 
 /** Typed counter values from coulomb (`Quantity[V, U]`), for any unit; converts between compatible units on `add`. */
-lazy val coulomb = project
+lazy val coulomb = (project in file("modules/coulomb"))
   .dependsOn(core, otel4s % "test->compile")
   .settings(
     libraryDependencies ++= Seq(
@@ -131,7 +132,7 @@ lazy val coulomb = project
   )
 
 /** Datadog monitors rendered with the official datadog-api-client models. */
-lazy val alertsDatadog = (project in file("alerts-datadog"))
+lazy val alertsDatadog = (project in file("modules/alerts-datadog"))
   .dependsOn(alerts)
   .settings(
     libraryDependencies ++= Seq(
@@ -142,14 +143,79 @@ lazy val alertsDatadog = (project in file("alerts-datadog"))
   )
 
 /** Backend-neutral dashboard model: variables from shared label keys, widgets over signals. */
-lazy val dashboards = project
+lazy val dashboards = (project in file("modules/dashboards"))
   .dependsOn(signal, alerts, squants % "test->compile", coulomb % "test->compile")
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
 
 /** Grafana dashboards built with the Grafana Foundation SDK; e2e-tested against grafana/otel-lgtm. */
-lazy val dashboardsGrafana = (project in file("dashboards-grafana"))
+lazy val dashboardsGrafana = (project in file("modules/dashboards-grafana"))
   .dependsOn(dashboards % "compile->compile;test->test", promql, grafana, otel4s % "test->compile")
   .settings(
     libraryDependencies ++= grafanaE2ETestDeps,
     Test / fork := true
   )
+
+/** Reconciles a committed lock dir of dashboards and alert rule groups with a live Grafana over its HTTP API. */
+lazy val grafanaProvisioner = (project in file("modules/grafana-provisioner"))
+  .dependsOn(grafana, alertsGrafana % "test->test", dashboardsGrafana % "test->test")
+  .settings(
+    libraryDependencies ++= grafanaE2ETestDeps,
+    Test / fork := true,
+    run / fork := true,
+    run / baseDirectory := (ThisBuild / baseDirectory).value
+  )
+
+// ---------------------------------------------------------------------------------------------------------------
+// Runnable example, see example/README.md
+
+val exampleSettings = Seq(publish / skip := true)
+
+/** Metric definitions shared by the example server (emits) and monitoring (alerts, dashboards). */
+lazy val exampleMetrics = (project in file("example/metrics"))
+  .dependsOn(core, squants)
+  .settings(exampleSettings)
+
+/** http4s server emitting the example metrics over OTLP. */
+lazy val exampleServer = (project in file("example/server"))
+  .dependsOn(exampleMetrics, otel4s)
+  .settings(
+    exampleSettings,
+    libraryDependencies ++= Seq(
+      "org.http4s"       %% "http4s-ember-server"                       % http4sVersion,
+      "org.http4s"       %% "http4s-dsl"                                % http4sVersion,
+      "org.typelevel"    %% "otel4s-oteljava"                           % otel4sVersion,
+      "io.opentelemetry"  % "opentelemetry-exporter-otlp"               % openTelemetryVersion,
+      "io.opentelemetry"  % "opentelemetry-sdk-extension-autoconfigure" % openTelemetryVersion,
+      "org.slf4j"         % "slf4j-simple"                              % "2.0.17"
+    ),
+    run / fork := true,
+    run / envVars ++= Map(
+      "OTEL_SERVICE_NAME"           -> "example-server",
+      "OTEL_EXPORTER_OTLP_ENDPOINT" -> "http://localhost:4318",
+      "OTEL_EXPORTER_OTLP_PROTOCOL" -> "http/protobuf",
+      "OTEL_METRIC_EXPORT_INTERVAL" -> "5000",
+      "OTEL_TRACES_EXPORTER"        -> "none",
+      "OTEL_LOGS_EXPORTER"          -> "none"
+    )
+  )
+
+/** Alerts and dashboards over the example metrics, generated into the committed lock dir. */
+lazy val exampleMonitoring = (project in file("example/monitoring"))
+  .dependsOn(exampleMetrics, alertsGrafana, dashboardsGrafana, grafanaProvisioner)
+  .settings(
+    exampleSettings,
+    libraryDependencies += munitCatsEffect,
+    run / fork := true,
+    run / baseDirectory := (ThisBuild / baseDirectory).value,
+    Test / fork := true,
+    Test / baseDirectory := (ThisBuild / baseDirectory).value,
+    // On the test classpath so editing the lock dir re-runs the golden test under sbt 2's incremental `test`.
+    Test / unmanagedResourceDirectories += (ThisBuild / baseDirectory).value / "example/grafana/generated"
+  )
+
+/** Local lgtm from example/docker-compose.yml; its admin credentials are pinned there. */
+val localGrafana = "--dir example/grafana/generated --url http://localhost:3000 --user admin --password admin"
+
+addCommandAlias("grafanaGenerate", "exampleMonitoring/run")
+addCommandAlias("grafanaPlan", s"grafanaProvisioner/run $localGrafana --dry-run")
+addCommandAlias("grafanaApply", s"grafanaProvisioner/run $localGrafana")

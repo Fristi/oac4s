@@ -1,0 +1,43 @@
+package oac4s.example.monitoring
+
+import _root_.squants.energy.Kilowatts
+import _root_.squants.time.{Milliseconds, Seconds}
+import oac4s.alerts.*
+import oac4s.example.metrics.*
+import oac4s.filter.*
+import scala.concurrent.duration.*
+
+object ExampleAlerts:
+  def p99Latency(route: Route): Alert.Measure =
+    Alert.Measure.unsafeFrom(
+      id = s"http-p99-${route.toString.toLowerCase}",
+      description = s"${route.labelValue} p99 latency",
+      signal = Signal.quantile(HttpRequestDuration)(0.99, HttpRequestDuration.route === route),
+      window = 5.minutes,
+      warning = Some(Milliseconds(250)),
+      critical = Seconds(1),
+      minEvents = Some(10)
+    )
+
+  val generatorPower: Alert.Measure =
+    Alert.Measure.unsafeFrom(
+      id = "generator-power-p95",
+      description = "Generator p95 power output",
+      signal = Signal.quantile(GeneratorPower)(0.95, Filter.All()),
+      window = 5.minutes,
+      warning = Some(Kilowatts(100)),
+      critical = Kilowatts(110),
+      minEvents = Some(10)
+    )
+
+  val unprocessedMails: Alert.Count =
+    Alert.Count.unsafeFrom(
+      id = "mail-unprocessed",
+      description = "Unprocessed mails in the last 5 minutes",
+      signal = Signal.count(UnprocessedMails)(Filter.All()),
+      window = 5.minutes,
+      warning = Some(50),
+      critical = 200
+    )
+
+  val all: List[Alert] = Route.values.toList.map(p99Latency) ++ List(generatorPower, unprocessedMails)
