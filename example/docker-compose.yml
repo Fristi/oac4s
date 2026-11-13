@@ -1,0 +1,14 @@
+# Grafana + Prometheus + OTel collector (+ Loki, Tempo) in one container.
+# Alerts and dashboards are not mounted: they are applied over Grafana's HTTP API with `sbt grafanaApply`,
+# the same way CI would against a production Grafana.
+services:
+  lgtm:
+    image: grafana/otel-lgtm:0.40.0 # same image as the e2e suites
+    ports:
+      - "3000:3000" # Grafana
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP (used by the example server)
+    environment:
+      # Pinned so `sbt grafanaPlan` / `sbt grafanaApply` work without setup. Local only.
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin

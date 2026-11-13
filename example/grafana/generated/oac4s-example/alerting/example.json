@@ -1,0 +1,478 @@
+{
+  "folderUid" : "oac4s-example",
+  "interval" : 10,
+  "rules" : [ {
+    "annotations" : {
+      "summary" : "/generator p99 latency",
+      "threshold" : "0.25 s"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.99, sum by (le) (increase(http_server_request_duration_seconds_bucket{route=\"/generator\"}[5m]))) and on() (sum(increase(http_server_request_duration_seconds_count{route=\"/generator\"}[5m])) >= 10)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.25 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "http-p99-generator"
+    },
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "example",
+    "title" : "http-p99-generator warning",
+    "uid" : "http-p99-generator-warning"
+  }, {
+    "annotations" : {
+      "summary" : "/generator p99 latency",
+      "threshold" : "1.0 s"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.99, sum by (le) (increase(http_server_request_duration_seconds_bucket{route=\"/generator\"}[5m]))) and on() (sum(increase(http_server_request_duration_seconds_count{route=\"/generator\"}[5m])) >= 10)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 1.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "http-p99-generator"
+    },
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "example",
+    "title" : "http-p99-generator critical",
+    "uid" : "http-p99-generator-critical"
+  }, {
+    "annotations" : {
+      "summary" : "/mails p99 latency",
+      "threshold" : "0.25 s"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.99, sum by (le) (increase(http_server_request_duration_seconds_bucket{route=\"/mails\"}[5m]))) and on() (sum(increase(http_server_request_duration_seconds_count{route=\"/mails\"}[5m])) >= 10)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.25 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "http-p99-mails"
+    },
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "example",
+    "title" : "http-p99-mails warning",
+    "uid" : "http-p99-mails-warning"
+  }, {
+    "annotations" : {
+      "summary" : "/mails p99 latency",
+      "threshold" : "1.0 s"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.99, sum by (le) (increase(http_server_request_duration_seconds_bucket{route=\"/mails\"}[5m]))) and on() (sum(increase(http_server_request_duration_seconds_count{route=\"/mails\"}[5m])) >= 10)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 1.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "http-p99-mails"
+    },
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "example",
+    "title" : "http-p99-mails critical",
+    "uid" : "http-p99-mails-critical"
+  }, {
+    "annotations" : {
+      "summary" : "Generator p95 power output",
+      "threshold" : "100.0 kW"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.95, sum by (le) (increase(generator_power_kW_bucket[5m]))) and on() (sum(increase(generator_power_kW_count[5m])) >= 10)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 100.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "generator-power-p95"
+    },
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "example",
+    "title" : "generator-power-p95 warning",
+    "uid" : "generator-power-p95-warning"
+  }, {
+    "annotations" : {
+      "summary" : "Generator p95 power output",
+      "threshold" : "110.0 kW"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.95, sum by (le) (increase(generator_power_kW_bucket[5m]))) and on() (sum(increase(generator_power_kW_count[5m])) >= 10)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 110.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "generator-power-p95"
+    },
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "example",
+    "title" : "generator-power-p95 critical",
+    "uid" : "generator-power-p95-critical"
+  }, {
+    "annotations" : {
+      "summary" : "Unprocessed mails in the last 5 minutes",
+      "threshold" : "50.0"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "(sum(increase(mail_unprocessed_total[5m])) or vector(0))",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 50.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "mail-unprocessed"
+    },
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "example",
+    "title" : "mail-unprocessed warning",
+    "uid" : "mail-unprocessed-warning"
+  }, {
+    "annotations" : {
+      "summary" : "Unprocessed mails in the last 5 minutes",
+      "threshold" : "200.0"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "(sum(increase(mail_unprocessed_total[5m])) or vector(0))",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 200.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "mail-unprocessed"
+    },
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "example",
+    "title" : "mail-unprocessed critical",
+    "uid" : "mail-unprocessed-critical"
+  } ],
+  "title" : "example"
+}
