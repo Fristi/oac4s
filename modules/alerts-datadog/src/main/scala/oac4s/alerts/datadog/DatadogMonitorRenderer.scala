@@ -42,14 +42,14 @@ final class DatadogMonitorRenderer(tags: List[String] = Nil, message: Alert => S
     yield
       val allTags   = (s"alert_id:${a.id}" :: s"alert_group:$group" :: a.labels.toList.map((k, v) => s"$k:$v")) ++ tags
       val name      = s"[${a.id}] ${a.description}"
-      val notifying = monitor(MonitorType.QUERY_ALERT, name, message(a), allTags, Some(thresholds(a)))
+      val notifying = monitor(MonitorType.QUERY_ALERT, name, message(a), allTags, Some(thresholds(a)), Some(a))
       gate match
         case None => DatadogAlert(a.id, notifying.query(query), None, notifying)
         case Some(g) =>
           val silent   = s"Part of ${a.id}; the composite monitor notifies."
-          val signal   = monitor(MonitorType.QUERY_ALERT, s"$name (signal)", silent, allTags, Some(thresholds(a))).query(query)
-          val gateMon  = monitor(MonitorType.QUERY_ALERT, s"$name (min events)", silent, allTags, None).query(g)
-          val composed = monitor(MonitorType.COMPOSITE, name, message(a), allTags, None)
+          val signal   = monitor(MonitorType.QUERY_ALERT, s"$name (signal)", silent, allTags, Some(thresholds(a)), Some(a)).query(query)
+          val gateMon  = monitor(MonitorType.QUERY_ALERT, s"$name (min events)", silent, allTags, None, None).query(g)
+          val composed = monitor(MonitorType.COMPOSITE, name, message(a), allTags, None, None)
           DatadogAlert(a.id, signal, Some(gateMon), composed)
 
   private def thresholds(a: Alert): MonitorThresholds =
@@ -67,8 +67,10 @@ final class DatadogMonitorRenderer(tags: List[String] = Nil, message: Alert => S
         Left(s"Datadog needs the warning threshold above the critical one, got $w <= $c")
       case _ => Right(())
 
-  private def monitor(tpe: MonitorType, name: String, msg: String, tags: List[String], thresholds: Option[MonitorThresholds]): Monitor =
-    val options = MonitorOptions().notifyNoData(false).requireFullWindow(false).includeTags(true)
+  /** `on_missing_data` is set on query monitors of `alert`; it replaces `notify_no_data`, which Datadog rejects next to it. */
+  private def monitor(tpe: MonitorType, name: String, msg: String, tags: List[String], thresholds: Option[MonitorThresholds], alert: Option[Alert]): Monitor =
+    val base    = MonitorOptions().requireFullWindow(false).includeTags(true)
+    val options = alert.fold(base.notifyNoData(false))(a => base.onMissingData(DatadogQuery.onMissingData(a.onMissingData)))
     Monitor().`type`(tpe).name(name).message(msg).tags(tags.asJava).options(thresholds.fold(options)(options.thresholds))
 
 object DatadogMonitorRenderer:

@@ -114,6 +114,7 @@ All library modules live under `modules/`; a runnable end-to-end example is in [
 | `cats-mtl`          | `LabelScope` on a cats-mtl `Local` (tagless final, `Kleisli`, ...)            | ✅       |
 | `alerts`            | Backend-neutral alert model and the `AlertRenderer[Out]` interface            | ✅       |
 | `alerts-testkit`    | In-memory metrics plus alert evaluation with a manually advanced clock        | ✅       |
+| `alerts-conformance` | Backend-neutral alert scenarios; the testkit is the reference, backends run the same suite | ✅ |
 | `filter`            | Backend-neutral label filter AST (`===`, `=!=`, `in`, `&&`)                 | ✅       |
 | `signal`            | What is measured over a window (`count`, `ratio`, `quantile`, ...); shared by alerts and dashboards | ✅ |
 | `promql`            | Translates filters and signals to PromQL; Prometheus metric naming           | ✅       |
@@ -201,6 +202,31 @@ alg.add(ctr, 1L.withUnit[Second])                         // does not compile
 
 `inc` needs a `Numeric[A]`, so for typed kinds use `add` with an explicit quantity.
 
+## Grouping, max and missing data
+
+```scala
+Alert.Measure.unsafeFrom(
+  id            = "http-max-latency",
+  description   = "Slowest request per route",
+  signal        = Signal.max(HttpRequestDuration)(Filter.All()),
+  window        = 30.minutes,
+  critical      = Seconds(1),                 // must be a bucket bound
+  groupBy       = List(HttpRequestDuration.route),
+  onMissingData = OnMissingData.NotifyNoData
+)
+```
+
+- `groupBy` evaluates the alert per combination of the labels' values, one instance each (`by {route}` on Datadog,
+  multi-dimensional rules on Grafana). Labels must belong to the signal's metric.
+- `Signal.max` is the largest observation. Datadog distributions keep it exactly. Prometheus classic histograms
+  don't, so a max alert takes bucket bounds as thresholds and `Comparator.Above`: "max > b" is then exactly "some
+  observation is above b", which every backend evaluates the same way. As a value (dashboards) it is the upper
+  bound of the highest bucket with observations.
+- A group has no data when it has fewer than `max(1, minEvents)` base events in the window. `onMissingData`
+  mirrors Datadog's `on_missing_data`: `Default` (counts are zero, other signals keep their last state; the default
+  for counts), `Resolve` (the default otherwise), `ShowNoData` and `NotifyNoData`. Expected groups are the cross
+  product of the labels' closed value sets, so a group that never reported counts as missing too.
+
 ## Grafana alert rules
 
 `alerts-grafana` builds Grafana-managed alert rules with the
@@ -227,6 +253,12 @@ Filters are a backend-neutral AST in `oac4s.filter`. `oac4s.promql` translates t
 Histogram signals become `histogram_quantile(...)` over `_bucket`, `1 - bucket{le=...} / _count`, `_sum / _count`
 and `_count`, gated so windows without observations return no data.
 
+Grouped alerts use `sum by (...)` and gate each group on having data. Missing groups follow `onMissingData`:
+`Resolve` resolves them on the next evaluation, `Default` zero-fills counts for every expected group and otherwise
+keeps the last state (`KeepLast`), and `ShowNoData` / `NotifyNoData` add a companion rule `<id> no data` that fires
+once per group without data (labelled `oac4s_state=nodata`). Grafana can't show a state without notifying, so
+`ShowNoData` only adds `oac4s_notify=false` for notification policies to route on.
+
 ## Datadog monitors
 
 `alerts-datadog` builds monitors with the official
@@ -250,6 +282,10 @@ Each alert is one `query alert` monitor with both thresholds:
 | `quantile`      | `percentile(last_5m):p99:h{tags}` (p50, p75, p90, p95, p99 only)     |
 | `fractionAbove` | `sum(last_5m):count(v: v>0.3):h{tags}.as_count() / count:h{tags}.as_count()` |
 | `mean`          | `sum(last_5m):sum:h{tags}.as_count() / count:h{tags}.as_count()`     |
+| `max`           | `max(last_30m):max:h{tags}`                                          |
+
+`groupBy` adds ` by {k1,k2}` to every aggregation, and `onMissingData` sets the monitor's `on_missing_data`.
+Counts only default to zero under `OnMissingData.Default`.
 
 Datadog queries can't be gated on a second condition, so an alert with `minEvents` becomes a silent `signal` and
 `gate` monitor plus a notifying composite. Composites refer to monitors by id, so create `signal` and `gate` first
@@ -323,10 +359,24 @@ yield ...
 
 The testkit evaluates exactly the PromQL that `alerts-grafana` queries, without Prometheus' `increase()`
 extrapolation. It also exposes per-rule `states` (Inactive / Pending / Firing), a transition `history` and the
-current signal `value`. Use `TestHistogramAlgebra` for histograms; quantiles follow `histogram_quantile`. An
-end-to-end suite (`alerts-grafana`, needs Docker) runs one counter and histogram scenario through both the
-testkit and a single `grafana/otel-lgtm` container (Grafana evaluating against its bundled Prometheus), fed via
-otel4s and OTLP, and checks that the same alerts fire in each.
+current signal `value`. Use `TestHistogramAlgebra` for histograms; quantiles follow `histogram_quantile`.
+
+### Conformance
+
+`alerts-conformance` holds a catalog of backend-neutral scenarios (`Catalog.all`): each one has alerts, a timeline of
+emissions and time steps, and explicit expectations (`Expect`, `Hold`, `ExpectValue`, `ExpectValues`) on alert
+instances (alert, severity, group, firing or no data) and signal values. A backend implements `AlertBackend` and
+extends `AlertConformanceSuite`. The suite runs every scenario concurrently against it and reports one test each.
+Features a backend knowingly diverges on go in `gaps` and show up as ignored tests with the reason.
+
+- `TestkitConformanceSuite`: the testkit, the reference implementation.
+- `GrafanaConformanceSuite` (`alerts-grafana`, needs Docker): one `grafana/otel-lgtm` container, a rule group and an
+  OTLP-exporting SDK per scenario, metrics emitted through otel4s.
+- `DatadogRenderConformanceSuite`: offline for now. Every catalog alert must render. A live backend comes later.
+
+When every backend passes the same explicit expectations, the testkit is right and the contract holds. To add a
+scenario, give its metrics the `conformance.<id>.` prefix, start every label set with a zero baseline (Prometheus'
+`increase()` needs a previous sample), and keep values clear of thresholds (Prometheus extrapolates).
 
 ## Build
 

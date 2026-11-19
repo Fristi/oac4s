@@ -123,7 +123,7 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
       f <- rt.firing
       h <- rt.history
     yield
-      assertEquals(s, Map((JobAlerts.sustained.id, Severity.Critical) -> AlertState.Pending(1.minute)))
+      assertEquals(s, Map(InstanceKey(JobAlerts.sustained.id, Severity.Critical) -> AlertState.Pending(1.minute)))
       assertEquals(f, Set.empty)
       assertEquals(
         h.map(t => (t.at, t.to)),

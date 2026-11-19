@@ -25,7 +25,7 @@ val grafanaE2ETestDeps = Seq(
 )
 
 lazy val root = (project in file("."))
-  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, exampleMetrics, exampleServer, exampleMonitoring)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsConformance, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, exampleMetrics, exampleServer, exampleMonitoring)
 
 lazy val core = (project in file("modules/core"))
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
@@ -74,9 +74,21 @@ lazy val alertsTestkit = (project in file("modules/alerts-testkit"))
     )
   )
 
+/** Backend-neutral alert conformance scenarios. The testkit is the reference implementation; backends extend
+  * `AlertConformanceSuite` in their tests to show they agree with it on the same scenarios.
+  */
+lazy val alertsConformance = (project in file("modules/alerts-conformance"))
+  .dependsOn(alertsTestkit)
+  .settings(
+    libraryDependencies ++= Seq(
+      "org.typelevel" %% "cats-effect"       % catsEffectVersion,
+      "org.typelevel" %% "munit-cats-effect" % "2.1.0"
+    )
+  )
+
 /** Grafana-managed alert rules built with the Grafana Foundation SDK; e2e-tested against grafana/otel-lgtm. */
 lazy val alertsGrafana = (project in file("modules/alerts-grafana"))
-  .dependsOn(alerts, promql, grafana, otel4s % "test->compile", alertsTestkit % "test->compile")
+  .dependsOn(alerts, promql, grafana, otel4s % "test->compile", alertsTestkit % "test->compile", alertsConformance % "test->compile")
   .settings(
     libraryDependencies ++= grafanaE2ETestDeps,
     Test / fork := true
@@ -133,7 +145,7 @@ lazy val coulomb = (project in file("modules/coulomb"))
 
 /** Datadog monitors rendered with the official datadog-api-client models. */
 lazy val alertsDatadog = (project in file("modules/alerts-datadog"))
-  .dependsOn(alerts)
+  .dependsOn(alerts, alertsConformance % "test->compile")
   .settings(
     libraryDependencies ++= Seq(
       "com.datadoghq"  % "datadog-api-client" % datadogClientVersion,

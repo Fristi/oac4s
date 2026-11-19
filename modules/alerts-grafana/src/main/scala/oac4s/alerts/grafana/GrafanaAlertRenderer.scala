@@ -17,8 +17,17 @@ import scala.jdk.CollectionConverters.*
 /** Renders alerts as a Grafana-managed alert rule group, built with the Grafana Foundation SDK.
   *
   * Every `(severity, threshold)` of an alert becomes one rule with two queries:
-  *   - `A`: the signal, queried from `datasource` in its own language (see [[SignalQuery]])
+  *   - `A`: the signal per group, queried from `datasource` in its own language (see [[SignalQuery]])
   *   - `B`: a Grafana threshold expression on `A`, which is the rule's condition
+  *
+  * Grouped alerts are multi-dimensional rules: one alert instance per series `A` returns. Groups without data
+  * follow the alert's [[OnMissingData]]:
+  *   - `Default`: counts are zero for every expected group; other signals keep their last state (`KeepLast`, and
+  *     missing series stay as they were for [[GrafanaAlertRenderer.KeepLastEvaluations]] evaluations)
+  *   - `Resolve`: no data is OK, and missing series resolve on the next evaluation
+  *   - `ShowNoData`, `NotifyNoData`: as `Resolve`, plus a companion rule `<id> no data` that fires once per group
+  *     without data, labelled `severity=critical` and `oac4s_state=nodata`. Grafana can't show a state without
+  *     notifying, so `ShowNoData` only adds `oac4s_notify=false` for notification policies to route on.
   *
   * The resulting [[RuleGroup]] serialises (`toJSON`) to the body of Grafana's
   * `PUT /api/v1/provisioning/folder/{folderUid}/rule-groups/{group}`.
@@ -33,39 +42,67 @@ final class GrafanaAlertRenderer[D <: GrafanaDatasource](
     extends AlertRenderer[RuleGroup]:
   require(interval.toSeconds >= 1 && interval.toMillis % 1000 == 0, s"interval must be whole seconds, got $interval")
 
-  def rules(alert: Alert): List[Rule] =
-    alert.thresholds.map((severity, threshold) => rule(alert, severity, threshold).build())
+  def rules(alert: Alert): List[Rule] = builders(alert).map(_.build())
+
+  /** The alert's rules: one per severity, plus the no-data companion if the alert has one. */
+  def builders(alert: Alert): List[RuleBuilder] =
+    alert.thresholds.map((severity, threshold) => rule(alert, severity, threshold)) ++ noDataRule(alert).toList
 
   def rule(alert: Alert, severity: Severity, threshold: Double): RuleBuilder =
     val sev = severity.toString.toLowerCase
-    RuleBuilder(s"${alert.id} $sev")
-      .uid(GrafanaAlertRenderer.uid(s"${alert.id}-$sev"))
+    val q   = query.rule(alert, threshold)
+    val zeroed = alert.signal.isInstanceOf[Signal.Count[?]] && alert.onMissingData == OnMissingData.Default
+    val b = base(alert, s"${alert.id} $sev", s"${alert.id}-$sev", q.expr, alert.comparator, q.threshold)
+      .forArg(alert.pendingFor.filter(_ > Duration.Zero).fold("0s")(PromQL.duration))
+      .labels((alert.labels ++ Map("severity" -> sev, "alert_id" -> alert.id)).asJava)
+      .annotations(GrafanaAlertRenderer.annotations(alert, threshold).asJava)
+    alert.onMissingData match
+      case OnMissingData.Default if zeroed => b.noDataState(RuleNoDataState.OK)
+      case OnMissingData.Default =>
+        b.noDataState(RuleNoDataState.KEEP_LAST).missingSeriesEvalsToResolve(GrafanaAlertRenderer.KeepLastEvaluations)
+      case _ => b.noDataState(RuleNoDataState.OK).missingSeriesEvalsToResolve(1L)
+
+  /** Fires once per group without data, for alerts that show or notify no data. */
+  def noDataRule(alert: Alert): Option[RuleBuilder] =
+    val notify = alert.onMissingData match
+      case OnMissingData.NotifyNoData => Some(true)
+      case OnMissingData.ShowNoData   => Some(false)
+      case _                          => None
+    notify.map { n =>
+      val labels = alert.labels ++ Map("severity" -> "critical", "alert_id" -> alert.id, GrafanaAlertRenderer.StateLabel -> "nodata") ++
+        Option.unless(n)(GrafanaAlertRenderer.NotifyLabel -> "false")
+      base(alert, s"${alert.id} no data", s"${alert.id}-nodata", query.missing(alert), Comparator.Above, 0)
+        .forArg("0s")
+        .noDataState(RuleNoDataState.OK)
+        .missingSeriesEvalsToResolve(1L)
+        .labels(labels.asJava)
+        .annotations(Map("summary" -> s"${alert.description}: no data").asJava)
+    }
+
+  private def base(alert: Alert, title: String, uid: String, expr: String, comparator: Comparator, threshold: Double): RuleBuilder =
+    RuleBuilder(title)
+      .uid(GrafanaAlertRenderer.uid(uid))
       .folderUID(folderUid)
       .withQuery(
         QueryBuilder("A")
           .datasourceUid(datasource.uid)
           .relativeTimeRange(RelativeTimeRange(alert.window.toSeconds.max(1L), 0L))
-          .model(query.model(datasource, alert, "A"))
+          .model(query.model(datasource, expr, "A"))
       )
       .withQuery(
         QueryBuilder("B")
           .datasourceUid(GrafanaAlertRenderer.ExprDatasourceUid)
           .relativeTimeRange(RelativeTimeRange(alert.window.toSeconds.max(1L), 0L))
-          .model(GrafanaAlertRenderer.threshold("B", "A", alert.comparator, threshold))
+          .model(GrafanaAlertRenderer.threshold("B", "A", comparator, threshold))
       )
       .condition("B")
-      .forArg(alert.pendingFor.filter(_ > Duration.Zero).fold("0s")(PromQL.duration))
-      // Empty results (ratio with no traffic, or below minEvents) must not fire.
-      .noDataState(RuleNoDataState.OK)
       .execErrState(RuleExecErrState.ERROR)
-      .labels((alert.labels ++ Map("severity" -> sev, "alert_id" -> alert.id)).asJava)
-      .annotations(GrafanaAlertRenderer.annotations(alert, threshold).asJava)
 
   def render(group: String, alerts: List[Alert]): RuleGroup =
     RuleGroupBuilder(group)
       .folderUid(folderUid)
       .interval(interval.toSeconds)
-      .rules(alerts.flatMap(a => a.thresholds.map((s, t) => rule(a, s, t).ruleGroup(group): Builder[Rule])).asJava)
+      .rules(alerts.flatMap(a => builders(a).map(_.ruleGroup(group): Builder[Rule])).asJava)
       .build()
 
   /** JSON body for Grafana's rule-group provisioning API. */
@@ -77,6 +114,15 @@ final class GrafanaAlertRenderer[D <: GrafanaDatasource](
 object GrafanaAlertRenderer:
   /** Data source UID Grafana reserves for server-side expressions. */
   val ExprDatasourceUid = "__expr__"
+
+  /** Label of no-data companion rules. */
+  val StateLabel = "oac4s_state"
+
+  /** `false` on no-data companion rules of [[OnMissingData.ShowNoData]] alerts. */
+  val NotifyLabel = "oac4s_notify"
+
+  /** Evaluations a missing series keeps its state for under "keep last" (a week at a 10s interval). */
+  val KeepLastEvaluations: java.lang.Long = 60480L
 
   /** `summary` and `threshold`; measure thresholds also carry the histogram's unit (e.g. `0.5 s`). */
   def annotations(alert: Alert, threshold: Double): Map[String, String] =

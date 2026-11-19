@@ -1,5 +1,6 @@
 package oac4s.alerts
 
+import oac4s.Label
 import scala.concurrent.duration.{Duration, FiniteDuration}
 
 /** Signals live in the `signal` module, shared with dashboards. */
@@ -10,6 +11,22 @@ enum Severity:
 
 enum Comparator:
   case Above, Below
+
+/** What a backend does with a group that has no data in the window, i.e. fewer than `max(1, minEvents)` base
+  * events. Mirrors Datadog's `on_missing_data`.
+  */
+enum OnMissingData:
+  /** Counts evaluate as zero; other signals keep their last state. */
+  case Default
+
+  /** The group shows as no data, without notifying where the backend can tell the two apart. */
+  case ShowNoData
+
+  /** The group shows as no data, and notifies. */
+  case NotifyNoData
+
+  /** The group resolves. */
+  case Resolve
 
 /** Backend-neutral alert definition, with one case per kind of signal. Each case sets its threshold type (a raw
   * count, a [[Percent]], or a value in the histogram's unit) and only has the options that make sense for it.
@@ -26,11 +43,37 @@ sealed trait Alert extends Product with Serializable:
   def pendingFor: Option[FiniteDuration]
   def labels: Map[String, String]
 
+  /** Labels of the signal's metric to evaluate separately: one alert instance per combination of their values. */
+  def groupBy: List[Label[?, ?]]
+
+  /** What happens to a group without data, see [[OnMissingData]]. */
+  def onMissingData: OnMissingData
+
+  /** Fewer base events than this in the window means no data (always at least 1, except for counts). */
+  def minEvents: Option[Long]
+
+  final def groupKeys: List[String] = groupBy.map(_.key)
+
+  /** Every group the alert can have: the cross product of the grouping labels' closed value sets. A single empty
+    * group when ungrouped.
+    */
+  final def expectedGroups: List[Map[String, String]] =
+    groupBy.foldLeft(List(Map.empty[String, String])) { (acc, l) =>
+      for g <- acc; v <- l.codec.encodedValues yield g + (l.key -> v)
+    }
+
   /** Thresholds in the signal's own scale (ratios as fractions in `[0, 1]`), warning first. */
   def thresholds: List[(Severity, Double)]
 
 object Alert:
-  /** Fires when the number of matching events in the window crosses the threshold. */
+  /** At most this many [[Alert.expectedGroups]]: backends without a list of reporting groups (Prometheus) spell them
+    * out in the query.
+    */
+  val MaxGroups = 1000
+
+  /** Fires when the number of matching events in the window crosses the threshold. A group without events counts as
+    * zero under [[OnMissingData.Default]].
+    */
   final case class Count private (
       id: String,
       description: String,
@@ -40,8 +83,11 @@ object Alert:
       warning: Option[Double],
       comparator: Comparator,
       pendingFor: Option[FiniteDuration],
-      labels: Map[String, String]
+      labels: Map[String, String],
+      groupBy: List[Label[?, ?]],
+      onMissingData: OnMissingData
   ) extends Alert:
+    def minEvents: Option[Long] = None
     def thresholds: List[(Severity, Double)] =
       warning.map(Severity.Warning -> _).toList :+ (Severity.Critical -> critical)
 
@@ -55,13 +101,12 @@ object Alert:
         warning: Option[Double] = None,
         comparator: Comparator = Comparator.Above,
         pendingFor: Option[FiniteDuration] = None,
-        labels: Map[String, String] = Map.empty
+        labels: Map[String, String] = Map.empty,
+        groupBy: List[Label[?, ?]] = Nil,
+        onMissingData: OnMissingData = OnMissingData.Default
     ): Either[String, Count] =
-      val thresholdErrors = (critical :: warning.toList).collect {
-        case t if !java.lang.Double.isFinite(t) => s"thresholds must be finite, got $t"
-      }
-      validated(id, common(id, window, pendingFor) ++ thresholdErrors)(
-        new Count(id, description, signal, window, critical, warning, comparator, pendingFor, labels)
+      validated(id, common(id, window, pendingFor) ++ finite(critical :: warning.toList) ++ grouping(signal, groupBy))(
+        new Count(id, description, signal, window, critical, warning, comparator, pendingFor, labels, groupBy, onMissingData)
       )
 
     /** Like [[from]], but throws `IllegalArgumentException` on invalid input. */
@@ -74,9 +119,11 @@ object Alert:
         warning: Option[Double] = None,
         comparator: Comparator = Comparator.Above,
         pendingFor: Option[FiniteDuration] = None,
-        labels: Map[String, String] = Map.empty
+        labels: Map[String, String] = Map.empty,
+        groupBy: List[Label[?, ?]] = Nil,
+        onMissingData: OnMissingData = OnMissingData.Default
     ): Count =
-      orThrow(from(id, description, signal, window, critical, warning, comparator, pendingFor, labels))
+      orThrow(from(id, description, signal, window, critical, warning, comparator, pendingFor, labels, groupBy, onMissingData))
 
   /** Fires when a fraction ([[Signal.Ratio]] or [[Signal.FractionAbove]]) crosses the threshold. `minEvents` skips
     * evaluation while the window has fewer `base` events than that, so low traffic doesn't produce noisy ratios.
@@ -91,7 +138,9 @@ object Alert:
       comparator: Comparator,
       minEvents: Option[Long],
       pendingFor: Option[FiniteDuration],
-      labels: Map[String, String]
+      labels: Map[String, String],
+      groupBy: List[Label[?, ?]],
+      onMissingData: OnMissingData
   ) extends Alert:
     def thresholds: List[(Severity, Double)] =
       (warning.map(Severity.Warning -> _).toList :+ (Severity.Critical -> critical)).map((s, p) => s -> p.fraction)
@@ -107,10 +156,12 @@ object Alert:
         comparator: Comparator = Comparator.Above,
         minEvents: Option[Long] = None,
         pendingFor: Option[FiniteDuration] = None,
-        labels: Map[String, String] = Map.empty
+        labels: Map[String, String] = Map.empty,
+        groupBy: List[Label[?, ?]] = Nil,
+        onMissingData: OnMissingData = OnMissingData.Resolve
     ): Either[String, Ratio] =
-      validated(id, common(id, window, pendingFor) ++ minEventsErrors(minEvents) ++ signal.validate)(
-        new Ratio(id, description, signal, window, critical, warning, comparator, minEvents, pendingFor, labels)
+      validated(id, common(id, window, pendingFor) ++ minEventsErrors(minEvents) ++ signal.validate ++ grouping(signal, groupBy))(
+        new Ratio(id, description, signal, window, critical, warning, comparator, minEvents, pendingFor, labels, groupBy, onMissingData)
       )
 
     /** Like [[from]], but throws `IllegalArgumentException` on invalid input. */
@@ -124,14 +175,20 @@ object Alert:
         comparator: Comparator = Comparator.Above,
         minEvents: Option[Long] = None,
         pendingFor: Option[FiniteDuration] = None,
-        labels: Map[String, String] = Map.empty
+        labels: Map[String, String] = Map.empty,
+        groupBy: List[Label[?, ?]] = Nil,
+        onMissingData: OnMissingData = OnMissingData.Resolve
     ): Ratio =
-      orThrow(from(id, description, signal, window, critical, warning, comparator, minEvents, pendingFor, labels))
+      orThrow(from(id, description, signal, window, critical, warning, comparator, minEvents, pendingFor, labels, groupBy, onMissingData))
 
-  /** Fires when a statistic of a histogram's observations (a quantile or the mean) crosses the threshold.
+  /** Fires when a statistic of a histogram's observations (a quantile, the mean or the max) crosses the threshold.
     * Thresholds are given in the histogram's own type and converted like recorded values, e.g. `Milliseconds(500)`
     * on a histogram recorded in seconds. Windows without observations have no value and never fire; `minEvents`
     * raises that cutoff, since quantiles of a handful of observations are noisy.
+    *
+    * On [[Signal.Max]], thresholds must be bucket bounds of the histogram and the comparator `Above`: "the max is
+    * above `b`" is then exactly "some observation is above `b`", which every backend can evaluate, including those
+    * that only keep bucket counts.
     */
   final case class Measure private (
       id: String,
@@ -143,7 +200,9 @@ object Alert:
       comparator: Comparator,
       minEvents: Option[Long],
       pendingFor: Option[FiniteDuration],
-      labels: Map[String, String]
+      labels: Map[String, String],
+      groupBy: List[Label[?, ?]],
+      onMissingData: OnMissingData
   ) extends Alert:
     def thresholds: List[(Severity, Double)] =
       warning.map(Severity.Warning -> _).toList :+ (Severity.Critical -> critical)
@@ -159,16 +218,25 @@ object Alert:
         comparator: Comparator = Comparator.Above,
         minEvents: Option[Long] = None,
         pendingFor: Option[FiniteDuration] = None,
-        labels: Map[String, String] = Map.empty
+        labels: Map[String, String] = Map.empty,
+        groupBy: List[Label[?, ?]] = Nil,
+        onMissingData: OnMissingData = OnMissingData.Resolve
     ): Either[String, Measure] =
-      val toDouble   = signal.metric.kind.toDouble
-      val crit       = toDouble(critical)
-      val warn       = warning.map(toDouble)
-      val thresholds = (crit :: warn.toList).collect {
-        case t if !java.lang.Double.isFinite(t) => s"thresholds must be finite, got $t"
-      }
-      validated(id, common(id, window, pendingFor) ++ thresholds ++ signal.validate ++ minEventsErrors(minEvents))(
-        new Measure(id, description, signal, window, crit, warn, comparator, minEvents, pendingFor, labels)
+      val toDouble = signal.metric.kind.toDouble
+      val crit     = toDouble(critical)
+      val warn     = warning.map(toDouble)
+      val maxErrors = signal match
+        case Signal.Max(h, _) =>
+          Option.when(comparator != Comparator.Above)("max alerts only support Comparator.Above").toList ++
+            (crit :: warn.toList).collect {
+              case t if !h.bounds.contains(t) =>
+                s"max threshold $t is not a bucket boundary of ${h.name} (${h.bounds.mkString(", ")})"
+            }
+        case _ => Nil
+      val errors = common(id, window, pendingFor) ++ finite(crit :: warn.toList) ++ signal.validate ++
+        minEventsErrors(minEvents) ++ maxErrors ++ grouping(signal, groupBy)
+      validated(id, errors)(
+        new Measure(id, description, signal, window, crit, warn, comparator, minEvents, pendingFor, labels, groupBy, onMissingData)
       )
 
     /** Like [[from]], but throws `IllegalArgumentException` on invalid input. */
@@ -182,12 +250,25 @@ object Alert:
         comparator: Comparator = Comparator.Above,
         minEvents: Option[Long] = None,
         pendingFor: Option[FiniteDuration] = None,
-        labels: Map[String, String] = Map.empty
+        labels: Map[String, String] = Map.empty,
+        groupBy: List[Label[?, ?]] = Nil,
+        onMissingData: OnMissingData = OnMissingData.Resolve
     ): Measure =
-      orThrow(from(id, description, signal, window, critical, warning, comparator, minEvents, pendingFor, labels))
+      orThrow(from(id, description, signal, window, critical, warning, comparator, minEvents, pendingFor, labels, groupBy, onMissingData))
+
+  private def finite(ts: List[Double]): List[String] =
+    ts.collect { case t if !java.lang.Double.isFinite(t) => s"thresholds must be finite, got $t" }
 
   private def minEventsErrors(minEvents: Option[Long]): List[String] =
     minEvents.collect { case n if n <= 0 => s"minEvents must be positive, got $n" }.toList
+
+  private def grouping(signal: Signal, groupBy: List[Label[?, ?]]): List[String] =
+    val m       = signal.metric
+    val foreign = groupBy.filterNot(l => m.labels.exists(_ eq l)).map(l => s"groupBy label '${l.key}' is not a label of ${m.name}")
+    val dupes   = groupBy.groupBy(_.key).collect { case (k, ls) if ls.size > 1 => s"groupBy label '$k' is listed twice" }
+    val groups  = groupBy.map(l => BigInt(l.codec.values.size)).product
+    val tooMany = Option.when(groups > MaxGroups)(s"groupBy expands to $groups groups, at most $MaxGroups are supported")
+    foreign ++ dupes ++ tooMany
 
   private def common(id: String, window: FiniteDuration, pendingFor: Option[FiniteDuration]): List[String] =
     List(

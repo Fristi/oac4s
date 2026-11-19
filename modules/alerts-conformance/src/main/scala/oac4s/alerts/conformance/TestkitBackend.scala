@@ -1,0 +1,26 @@
+package oac4s.alerts.conformance
+
+import cats.effect.{IO, Resource}
+import oac4s.alerts.Signal
+import oac4s.alerts.testkit.{AlertState, TestAlertRuntime, TestCounterAlgebra, TestHistogramAlgebra}
+import scala.concurrent.duration.*
+
+/** The reference backend: the in-memory testkit on a manual clock, evaluating every [[Scenario.Interval]]. */
+object TestkitBackend extends AlertBackend:
+  def session(scenario: Scenario): Resource[IO, Session] =
+    Resource.eval(TestAlertRuntime.manual[IO](scenario.alerts, Scenario.Interval)).map { rt =>
+      new Session:
+        val counters   = TestCounterAlgebra[IO](rt.recorder)
+        val histograms = TestHistogramAlgebra[IO](rt.recorder)
+        def flush: IO[Unit]                      = IO.unit
+        def advance(d: FiniteDuration): IO[Unit] = rt.advance(d)
+        def observe: IO[Set[Instance]] =
+          rt.active.map(_.iterator.map {
+            case (k, AlertState.NoData(_)) => Instance(k.alertId, k.severity, k.group, InstanceState.NoData)
+            case (k, _)                    => Instance(k.alertId, k.severity, k.group, InstanceState.Firing)
+          }.toSet)
+        def value(signal: Signal, window: FiniteDuration): IO[Option[Double]] = rt.value(signal, window)
+        def values(signal: Signal, window: FiniteDuration, keys: List[String]) = rt.values(signal, window, keys)
+        val settle: FiniteDuration    = Duration.Zero
+        val pollEvery: FiniteDuration = Scenario.Interval
+    }

@@ -7,8 +7,8 @@ import oac4s.filter.Filter
   * factories on [[Signal$ Signal]], which tie the filters to the labels of the given metric.
   *
   * On a counter, events are increments. On a histogram, events are observations (its `_count`), so [[Signal.count]]
-  * and [[Signal.ratio]] work on both. [[Signal.quantile]], [[Signal.mean]] and [[Signal.fractionAbove]] are
-  * histogram-only.
+  * and [[Signal.ratio]] work on both. [[Signal.quantile]], [[Signal.mean]], [[Signal.max]] and [[Signal.fractionAbove]]
+  * are histogram-only.
   */
 sealed trait Signal:
   /** The phantom type of the metric's labels (the singleton type of [[metric]]). */
@@ -62,6 +62,14 @@ object Signal:
   final case class Mean[M, A] private[Signal] (metric: HistogramDef[A], filter: Filter[M]) extends Measure[A]:
     type Metric = M
 
+  /** Largest observation matching `filter`. Backends without exact maxima (Prometheus classic histograms) only know
+    * it to bucket resolution: the upper bound of the highest bucket with observations, like
+    * `histogram_quantile(1, ...)`. Alerts on it therefore take bucket bounds as thresholds, see
+    * `Alert.Measure`.
+    */
+  final case class Max[M, A] private[Signal] (metric: HistogramDef[A], filter: Filter[M]) extends Measure[A]:
+    type Metric = M
+
   def count(metric: MetricDef[?])(filter: Filter[metric.type]): Count[metric.type] =
     new Count(metric, filter)
 
@@ -73,6 +81,9 @@ object Signal:
 
   def mean[A](metric: HistogramDef[A])(filter: Filter[metric.type]): Mean[metric.type, A] =
     new Mean(metric, filter)
+
+  def max[A](metric: HistogramDef[A])(filter: Filter[metric.type]): Max[metric.type, A] =
+    new Max(metric, filter)
 
   def fractionAbove[A](metric: HistogramDef[A])(bound: A, filter: Filter[metric.type]): FractionAbove[metric.type] =
     new FractionAbove(metric, filter, metric.kind.toDouble(bound))

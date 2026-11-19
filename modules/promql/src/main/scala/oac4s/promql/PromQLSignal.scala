@@ -26,9 +26,30 @@ object PromQLSignal:
         s"(1 - (${PromQL.bucket(h, f, bound, shape)} / ${events(h, f, shape)}))"
       case Signal.Quantile(h, f, q) =>
         s"histogram_quantile(${PromQL.num(q)}, ${PromQL.buckets(h, f, shape)})"
+      case Signal.Max(h, f) =>
+        // Upper bound of the highest bucket with observations: classic histograms keep no exact max.
+        s"histogram_quantile(1, ${PromQL.buckets(h, f, shape)})"
       case Signal.Mean(h, f) =>
         s"(${PromQL.aggregate(s"${PrometheusNaming.histogramName(h)}_sum", f, shape)} / ${events(h, f, shape)})"
 
   /** Number of events of the signal's metric matching `f`, aggregated like the signal. */
   def events(metric: oac4s.MetricDef[?], f: oac4s.filter.Filter[?], shape: Shape): String =
     PromQL.aggregate(PrometheusNaming.eventsName(metric), f, shape)
+
+  /** Number of observations of `h` matching `f` above the bucket bound `bound`: all of them minus the `le` bucket.
+    * Above zero exactly when the max is above `bound`.
+    */
+  def exceeding(h: oac4s.HistogramDef[?], f: oac4s.filter.Filter[?], bound: Double, shape: Shape): String =
+    s"(${events(h, f, shape)} - ${PromQL.bucket(h, f, bound, shape)})"
+
+  /** One series per group, valued 1, carrying the group's labels: the cross product of the labels' value sets
+    * spelled out with `label_replace`. `vector(1)` for no groups.
+    */
+  def expectedGroups(groups: List[Map[String, String]]): String =
+    def one(g: Map[String, String]) = g.toList.sortBy(_._1).foldLeft("vector(1)") { case (acc, (k, v)) =>
+      s"label_replace($acc, ${PromQL.quote(k)}, ${PromQL.quote(v.replace("$", "$$"))}, \"\", \"\")"
+    }
+    groups match
+      case Nil      => "vector(1)"
+      case g :: Nil => one(g)
+      case gs       => gs.map(one).mkString("(", " or ", ")")

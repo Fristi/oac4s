@@ -136,3 +136,65 @@ class GrafanaAlertRendererSuite extends munit.FunSuite:
 
   test("interval must be whole seconds"):
     intercept[IllegalArgumentException](GrafanaAlertRenderer(ds, "f", interval = 1500.millis))
+
+  private val byHandler = Alert.Ratio.unsafeFrom(
+    "rate-by-handler", "failure rate per handler",
+    Signal.ratio(WebhookHandlerResult)(base = Filter.All(), subset = WebhookHandlerResult.outcome === Outcome.Failed), 5.minutes,
+    critical = Percent(5), groupBy = List(WebhookHandlerResult.handler), onMissingData = OnMissingData.NotifyNoData
+  )
+  private val groups =
+    """(label_replace(vector(1), "handler", "InvoiceEventHandler", "", "") or label_replace(vector(1), "handler", "RefundEventHandler", "", ""))"""
+
+  test("groupBy: aggregated and gated per group"):
+    assertEquals(
+      PromQLSignal.query(byHandler),
+      s"""((sum by (handler) (increase($m{outcome="failed"}[5m])) or sum by (handler) (increase($m[5m])) * 0) / """ +
+        s"""sum by (handler) (increase($m[5m]))) and on(handler) (sum by (handler) (increase($m[5m])) > 0)"""
+    )
+
+  test("grouped counts under Default are zero for every expected group"):
+    val a = Alert.Count.unsafeFrom(
+      "silent", "no calls", Signal.count(WebhookHandlerResult)(Filter.All()), 5.minutes,
+      critical = 1, comparator = Comparator.Below, groupBy = List(WebhookHandlerResult.handler)
+    )
+    assertEquals(PromQLSignal.query(a), s"""(sum by (handler) (increase($m[5m])) or ($groups * 0))""")
+    val rule = json(renderer.rules(a).head.toJSON).hcursor
+    assertEquals(rule.downField("noDataState").as[String], Right("OK"))
+    assertEquals(rule.downField("missingSeriesEvalsToResolve").focus, None)
+
+  test("max: some observation above the bound, compared with 0"):
+    val a = Alert.Measure.unsafeFrom("slowest", "slowest call", Signal.max(WebhookHandlerDuration)(Filter.All()), 5.minutes, critical = 1.0)
+    val q = PromQLSignal.query(a, 1.0)
+    assertEquals(
+      q.expr,
+      s"""(sum(increase(${d}_count[5m])) - sum(increase(${d}_bucket{le="1"}[5m]))) and on() (sum(increase(${d}_count[5m])) > 0)"""
+    )
+    assertEquals(q.threshold, 0.0)
+    val ev = json(renderer.rules(a).head.toJSON).hcursor.downField("data").downN(1).downField("model").downField("conditions").downN(0).downField("evaluator")
+    assertEquals(ev.downField("params").as[List[Double]], Right(List(0.0)))
+    assertEquals(json(renderer.rules(a).head.toJSON).hcursor.downField("annotations").downField("threshold").as[String], Right("1.0 s"))
+
+  test("NotifyNoData: missing series resolve, and a companion rule fires per group without data"):
+    val rules = renderer.rules(byHandler).map(r => json(r.toJSON).hcursor)
+    assertEquals(rules.map(_.downField("title").as[String].toOption.get), List("rate-by-handler critical", "rate-by-handler no data"))
+    assertEquals(rules.head.downField("missingSeriesEvalsToResolve").as[Long], Right(1L))
+    val nd = rules(1)
+    assertEquals(
+      nd.downField("data").downN(0).downField("model").downField("expr").as[String],
+      Right(s"""$groups unless on(handler) (sum by (handler) (increase($m[5m])) > 0)""")
+    )
+    assertEquals(nd.downField("labels").as[Map[String, String]].map(_.removed("alert_id")), Right(Map("severity" -> "critical", "oac4s_state" -> "nodata")))
+    val show = renderer.rules(Alert.Ratio.unsafeFrom(
+      "show", "x", byHandler.signal, 5.minutes, critical = Percent(5), groupBy = byHandler.groupBy, onMissingData = OnMissingData.ShowNoData
+    )).last
+    assertEquals(show.labels.get("oac4s_notify"), "false")
+
+  test("Default on other signals keeps the last state; Resolve resolves on the next evaluation"):
+    def rule(o: OnMissingData) = json(renderer.rules(Alert.Ratio.unsafeFrom(
+      s"r-$o", "x", byHandler.signal, 5.minutes, critical = Percent(5), groupBy = byHandler.groupBy, onMissingData = o
+    )).head.toJSON).hcursor
+    assertEquals(rule(OnMissingData.Default).downField("noDataState").as[String], Right("KeepLast"))
+    assertEquals(rule(OnMissingData.Default).downField("missingSeriesEvalsToResolve").as[Long], Right(60480L))
+    assertEquals(rule(OnMissingData.Resolve).downField("noDataState").as[String], Right("OK"))
+    assertEquals(rule(OnMissingData.Resolve).downField("missingSeriesEvalsToResolve").as[Long], Right(1L))
+    assertEquals(renderer.rules(Alert.Ratio.unsafeFrom("r", "x", byHandler.signal, 5.minutes, critical = Percent(5), groupBy = byHandler.groupBy)).size, 1)

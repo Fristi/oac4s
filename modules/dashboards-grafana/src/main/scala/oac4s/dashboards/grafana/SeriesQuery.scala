@@ -73,3 +73,4 @@ object PromQLSeries:
     case Signal.FractionAbove(_, _, b) => s"> ${PromQL.num(b)}"
     case Signal.Quantile(_, _, q)      => s"p${PromQL.num(BigDecimal(q * 100).setScale(6, BigDecimal.RoundingMode.HALF_UP).toDouble)}"
     case Signal.Mean(_, _)             => "mean"
+    case Signal.Max(_, _)              => "max"

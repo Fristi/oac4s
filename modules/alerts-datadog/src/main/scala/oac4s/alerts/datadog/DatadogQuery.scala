@@ -1,5 +1,6 @@
 package oac4s.alerts.datadog
 
+import com.datadog.api.client.v1.model.OnMissingDataOption
 import oac4s.{CounterDef, HistogramDef, MetricDef}
 import oac4s.alerts.*
 import oac4s.filter.Filter
@@ -40,27 +41,36 @@ object DatadogQuery:
   def num(d: Double): String =
     if d.isWhole && math.abs(d) < 1e15 then d.toLong.toString else d.toString
 
-  /** Number of events of `metric` matching `f`: counter increments or histogram observations. */
-  def events(metric: MetricDef[?], f: Filter[?]): String = metric match
-    case c: CounterDef[?]   => s"sum:${c.name}${scope(f)}.as_count()"
-    case h: HistogramDef[?] => s"count:${h.name}${scope(f)}.as_count()"
+  /** Grouping clause of a space aggregation, e.g. ` by {handler,outcome}`; empty when ungrouped. */
+  def by(keys: List[String]): String = if keys.isEmpty then "" else keys.map(tag).mkString(" by {", ",", "}")
 
-  /** The signal part of a monitor query, i.e. everything before the comparison. */
-  def signal(s: Signal, window: FiniteDuration): Either[String, String] =
+  /** Number of events of `metric` matching `f`: counter increments or histogram observations. */
+  def events(metric: MetricDef[?], f: Filter[?], keys: List[String] = Nil): String = metric match
+    case c: CounterDef[?]   => s"sum:${c.name}${scope(f)}${by(keys)}.as_count()"
+    case h: HistogramDef[?] => s"count:${h.name}${scope(f)}${by(keys)}.as_count()"
+
+  /** The signal part of a monitor query, i.e. everything before the comparison. Counts default to zero unless
+    * `zero` is off (then a window without events has no data).
+    */
+  def signal(s: Signal, window: FiniteDuration, keys: List[String] = Nil, zero: Boolean = true): Either[String, String] =
     DatadogQuery.window(window).flatMap { w =>
+      val b = by(keys)
       s match
         case Signal.Count(m, f) =>
-          Right(s"sum($w):default_zero(${events(m, f)})")
+          Right(if zero then s"sum($w):default_zero(${events(m, f, keys)})" else s"sum($w):${events(m, f, keys)}")
         case Signal.Ratio(m, base, subset) =>
-          Right(s"sum($w):${events(m, base && subset)} / ${events(m, base)}")
+          Right(s"sum($w):${events(m, base && subset, keys)} / ${events(m, base, keys)}")
         case Signal.FractionAbove(h, f, bound) =>
-          Right(s"sum($w):count(v: v>${num(bound)}):${h.name}${scope(f)}.as_count() / ${events(h, f)}")
+          Right(s"sum($w):count(v: v>${num(bound)}):${h.name}${scope(f)}$b.as_count() / ${events(h, f, keys)}")
         case Signal.Quantile(h, f, q) =>
           Percentiles.get(q).toRight(
             s"Datadog only computes ${Percentiles.keys.toList.sorted.mkString(", ")} quantiles, got $q"
-          ).map(p => s"percentile($w):$p:${h.name}${scope(f)}")
+          ).map(p => s"percentile($w):$p:${h.name}${scope(f)}$b")
+        case Signal.Max(h, f) =>
+          // Distributions keep the exact max.
+          Right(s"max($w):max:${h.name}${scope(f)}$b")
         case Signal.Mean(h, f) =>
-          Right(s"sum($w):sum:${h.name}${scope(f)}.as_count() / ${events(h, f)}")
+          Right(s"sum($w):sum:${h.name}${scope(f)}$b.as_count() / ${events(h, f, keys)}")
     }
 
   def comparator(c: Comparator): String = c match
@@ -70,7 +80,8 @@ object DatadogQuery:
   /** Full monitor query: the signal compared with the critical threshold. */
   def query(alert: Alert): Either[String, String] =
     val critical = alert.thresholds.collectFirst { case (Severity.Critical, t) => t }.get
-    signal(alert.signal, alert.window).map(s => s"$s ${comparator(alert.comparator)} ${num(critical)}")
+    val zero     = alert.onMissingData == OnMissingData.Default
+    signal(alert.signal, alert.window, alert.groupKeys, zero).map(s => s"$s ${comparator(alert.comparator)} ${num(critical)}")
 
   /** Query of the monitor gating an alert on `minEvents`, if it has one. */
   def gate(alert: Alert): Option[Either[String, String]] =
@@ -78,4 +89,11 @@ object DatadogQuery:
       case r: Alert.Ratio   => r.minEvents.map(n => (r.signal.metric, r.signal.base, n))
       case m: Alert.Measure => m.minEvents.map(n => (m.signal.metric, m.signal.filter, n))
       case _: Alert.Count   => None
-    cutoff.map((metric, filter, n) => window(alert.window).map(w => s"sum($w):${events(metric, filter)} >= $n"))
+    cutoff.map((metric, filter, n) => window(alert.window).map(w => s"sum($w):${events(metric, filter, alert.groupKeys)} >= $n"))
+
+  /** Datadog's `on_missing_data` for the alert. */
+  def onMissingData(o: OnMissingData): OnMissingDataOption = o match
+    case OnMissingData.Default      => OnMissingDataOption.DEFAULT
+    case OnMissingData.ShowNoData   => OnMissingDataOption.SHOW_NO_DATA
+    case OnMissingData.NotifyNoData => OnMissingDataOption.SHOW_AND_NOTIFY_NO_DATA
+    case OnMissingData.Resolve      => OnMissingDataOption.RESOLVE

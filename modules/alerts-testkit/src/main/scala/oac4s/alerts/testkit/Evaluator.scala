@@ -11,6 +11,19 @@ final case class Sample(at: FiniteDuration, delta: Double)
 /** Identity of a time series: metric name plus its label set. */
 final case class SeriesKey(metric: String, labels: Map[String, String])
 
+/** The series of one group: those whose `keys` labels have exactly the group's values (absent where the group has
+  * none). [[Group.All]] selects every series.
+  */
+final case class Group(keys: List[String], values: Map[String, String]):
+  def contains(labels: Map[String, String]): Boolean = keys.forall(k => labels.get(k) == values.get(k))
+
+object Group:
+  val All: Group = Group(Nil, Map.empty)
+
+  /** The group a series with `labels` belongs to: its values of `keys`, where present. */
+  def of(keys: List[String], labels: Map[String, String]): Map[String, String] =
+    keys.flatMap(k => labels.get(k).map(k -> _)).toMap
+
 /** Pure, exact evaluation of the backend-neutral alert model over recorded samples.
   *
   * Semantics mirror the PromQL that `alerts-grafana` queries (built on `oac4s.promql`), minus Prometheus'
@@ -21,7 +34,10 @@ final case class SeriesKey(metric: String, labels: Map[String, String])
   *   - `Ratio` with an empty base has no value (division by zero / empty vector), so it never fires
   *   - `minEvents` requires `increase(base) >= n`
   *   - histogram measures and `FractionAbove` have no value without observations in the window
-  *   - `Quantile` follows Prometheus' `histogram_quantile` over the definition's buckets
+  *   - `Quantile` follows Prometheus' `histogram_quantile` over the definition's buckets; `Max` is
+  *     `histogram_quantile(1, ...)`, the upper bound of the highest bucket with observations
+  *   - an alert on `Max` above a bucket bound `b` fires when some observation is above `b`
+  *   - a group has data when it has at least `max(1, minEvents)` base events in the window
   */
 object Evaluator:
   type Series = Map[SeriesKey, Vector[Sample]]
@@ -40,30 +56,50 @@ object Evaluator:
     case c: CounterDef[?]   => c.name
     case h: HistogramDef[?] => s"${h.name}_count"
 
-  /** Exact increase of the series named `name` that match `filter` (and `extra` labels, e.g. `le`). */
+  private def selected(series: Series, name: String, filter: Filter[?], group: Group, extra: Map[String, String]) =
+    series.iterator.filter { (k, _) =>
+      k.metric == name && matches(filter, k.labels) && group.contains(k.labels) &&
+      extra.forall((ek, ev) => k.labels.get(ek).contains(ev))
+    }
+
+  private def inWindow(samples: Vector[Sample], window: FiniteDuration, at: FiniteDuration) =
+    samples.iterator.collect { case Sample(t, d) if t > at - window && t <= at => d }
+
+  /** Exact increase of the series named `name` that match `filter`, `group` (and `extra` labels, e.g. `le`). */
   def increase(
       series: Series,
       name: String,
       filter: Filter[?],
       window: FiniteDuration,
       at: FiniteDuration,
-      extra: Map[String, String] = Map.empty
+      extra: Map[String, String] = Map.empty,
+      group: Group = Group.All
   ): Double =
-    val from = at - window
-    series.iterator
-      .filter((k, _) => k.metric == name && matches(filter, k.labels) && extra.forall((ek, ev) => k.labels.get(ek).contains(ev)))
-      .flatMap(_._2)
-      .collect { case Sample(t, d) if t > from && t <= at => d }
-      .sum
+    selected(series, name, filter, group, extra).flatMap((_, s) => inWindow(s, window, at)).sum
 
   /** Number of events of `metric` matching `filter` within the window. */
   def increase(series: Series, metric: MetricDef[?], filter: Filter[?], window: FiniteDuration, at: FiniteDuration): Double =
     increase(series, eventsName(metric), filter, window, at)
 
+  def events(series: Series, metric: MetricDef[?], filter: Filter[?], window: FiniteDuration, at: FiniteDuration, group: Group): Double =
+    increase(series, eventsName(metric), filter, window, at, group = group)
+
   /** Cumulative bucket counts of `h` within the window, by upper bound, ending with `+Inf`. */
-  def buckets(series: Series, h: HistogramDef[?], filter: Filter[?], window: FiniteDuration, at: FiniteDuration): Vector[(Double, Double)] =
-    def bucket(le: String) = increase(series, s"${h.name}_bucket", filter, window, at, Map("le" -> le))
+  def buckets(
+      series: Series,
+      h: HistogramDef[?],
+      filter: Filter[?],
+      window: FiniteDuration,
+      at: FiniteDuration,
+      group: Group = Group.All
+  ): Vector[(Double, Double)] =
+    def bucket(le: String) = increase(series, s"${h.name}_bucket", filter, window, at, Map("le" -> le), group)
     h.bounds.map(b => b -> bucket(TestHistogramAlgebra.le(b))) :+ (Double.PositiveInfinity -> bucket(TestHistogramAlgebra.Inf))
+
+  /** Observations of `h` matching `filter` greater than the bucket bound `bound`. */
+  def exceeding(series: Series, h: HistogramDef[?], filter: Filter[?], bound: Double, window: FiniteDuration, at: FiniteDuration, group: Group): Double =
+    events(series, h, filter, window, at, group) -
+      increase(series, s"${h.name}_bucket", filter, window, at, Map("le" -> TestHistogramAlgebra.le(bound)), group)
 
   /** Prometheus' `histogram_quantile` over cumulative `buckets` (sorted, last one `+Inf`); `None` without
     * observations.
@@ -81,36 +117,59 @@ object Evaluator:
         start + (end - start) * ((rank - below) / (count - below))
     }
 
-  def signal(s: Signal, series: Series, window: FiniteDuration, at: FiniteDuration): Option[Double] =
-    def observations(h: HistogramDef[?], f: Filter[?]) = increase(series, h, f, window, at)
+  def signal(s: Signal, series: Series, window: FiniteDuration, at: FiniteDuration, group: Group = Group.All): Option[Double] =
+    def observations(h: HistogramDef[?], f: Filter[?]) = events(series, h, f, window, at, group)
     s match
       case Signal.Count(m, f) =>
-        Some(increase(series, m, f, window, at))
+        Some(events(series, m, f, window, at, group))
       case Signal.Ratio(m, base, subset) =>
-        val b = increase(series, m, base, window, at)
-        Option.when(b > 0)(increase(series, m, base && subset, window, at) / b)
+        val b = events(series, m, base, window, at, group)
+        Option.when(b > 0)(events(series, m, base && subset, window, at, group) / b)
       case Signal.FractionAbove(h, f, bound) =>
         val n = observations(h, f)
-        Option.when(n > 0) {
-          val le = increase(series, s"${h.name}_bucket", f, window, at, Map("le" -> TestHistogramAlgebra.le(bound)))
-          1 - le / n
-        }
+        Option.when(n > 0)(exceeding(series, h, f, bound, window, at, group) / n)
       case Signal.Quantile(h, f, q) =>
-        histogramQuantile(q, buckets(series, h, f, window, at))
+        histogramQuantile(q, buckets(series, h, f, window, at, group))
+      case Signal.Max(h, f) =>
+        histogramQuantile(1.0, buckets(series, h, f, window, at, group))
       case Signal.Mean(h, f) =>
         val n = observations(h, f)
-        Option.when(n > 0)(increase(series, s"${h.name}_sum", f, window, at) / n)
+        Option.when(n > 0)(increase(series, s"${h.name}_sum", f, window, at, group = group) / n)
 
-  def condition(alert: Alert, threshold: Double, series: Series, at: FiniteDuration): Boolean =
-    val crossed = signal(alert.signal, series, alert.window, at).exists { v =>
-      alert.comparator match
-        case Comparator.Above => v > threshold
-        case Comparator.Below => v < threshold
+  /** The metric and filter selecting an alert's base events: what "has data" is measured on. */
+  def base(s: Signal): (MetricDef[?], Filter[?]) = s match
+    case Signal.Count(m, f)            => (m, f)
+    case Signal.Ratio(m, b, _)         => (m, b)
+    case Signal.FractionAbove(h, f, _) => (h, f)
+    case Signal.Quantile(h, f, _)      => (h, f)
+    case Signal.Max(h, f)              => (h, f)
+    case Signal.Mean(h, f)             => (h, f)
+
+  /** Groups (values of `keys`) with base events of `s` in the window. */
+  def observedGroups(s: Signal, keys: List[String], series: Series, window: FiniteDuration, at: FiniteDuration): Set[Map[String, String]] =
+    val (m, f) = base(s)
+    selected(series, eventsName(m), f, Group.All, Map.empty)
+      .filter((_, samples) => inWindow(samples, window, at).sum > 0)
+      .map((k, _) => Group.of(keys, k.labels))
+      .toSet
+
+  /** Whether `group` has data: at least `max(1, minEvents)` base events in the window. */
+  def hasData(alert: Alert, series: Series, at: FiniteDuration, group: Group): Boolean =
+    val (m, f) = base(alert.signal)
+    events(series, m, f, alert.window, at, group) >= alert.minEvents.getOrElse(1L).max(1L)
+
+  /** Whether the alert's condition holds for `group` at `threshold`. */
+  def condition(alert: Alert, threshold: Double, series: Series, at: FiniteDuration, group: Group = Group.All): Boolean =
+    val crossed = alert.signal match
+      case Signal.Max(h, f) => exceeding(series, h, f, threshold, alert.window, at, group) > 0
+      case s =>
+        signal(s, series, alert.window, at, group).exists { v =>
+          alert.comparator match
+            case Comparator.Above => v > threshold
+            case Comparator.Below => v < threshold
+        }
+    val enoughEvents = alert.minEvents.forall { n =>
+      val (m, f) = base(alert.signal)
+      events(series, m, f, alert.window, at, group) >= n
     }
-    def atLeast(n: Option[Long], metric: MetricDef[?], filter: Filter[?]) =
-      n.forall(n => increase(series, metric, filter, alert.window, at) >= n)
-    val enoughEvents = alert match
-      case r: Alert.Ratio   => atLeast(r.minEvents, r.signal.metric, r.signal.base)
-      case m: Alert.Measure => atLeast(m.minEvents, m.signal.metric, m.signal.filter)
-      case _: Alert.Count   => true
     crossed && enoughEvents

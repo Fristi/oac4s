@@ -46,7 +46,7 @@ class DatadogMonitorRendererSuite extends munit.FunSuite:
     assertEquals(m.downField("query").as[String], Right(q(p99)))
     assertEquals(m.downField("options").downField("thresholds").downField("critical").as[Double], Right(2.0))
     assertEquals(m.downField("options").downField("thresholds").downField("warning").as[Double], Right(0.5))
-    assertEquals(m.downField("options").downField("notify_no_data").as[Boolean], Right(false))
+    assertEquals(m.downField("options").downField("on_missing_data").as[String], Right("resolve"))
     assertEquals(m.downField("tags").as[List[String]], Right(List("alert_id:p99", "alert_group:billing", "service:billing")))
     assertEquals(
       rendered(0).signal.getTags.asScala.toList,
@@ -83,3 +83,35 @@ class DatadogMonitorRendererSuite extends munit.FunSuite:
 
   test("every fixture renders"):
     assertEquals(renderer.render("billing", all).map(_.size), Right(all.size))
+
+  test("groupBy adds `by {...}` to every space aggregation"):
+    val grouped = Alert.Ratio.unsafeFrom(
+      "rate-by-handler", "failure rate per handler",
+      Signal.ratio(Results)(base = Filter.All(), subset = Results.outcome === Outcome.Failed), 15.minutes,
+      critical = Percent(5), minEvents = Some(20), groupBy = List(Results.handler)
+    )
+    assertEquals(
+      q(grouped),
+      "sum(last_15m):sum:billing.webhook_result{outcome:failed} by {handler}.as_count() / " +
+        "sum:billing.webhook_result{*} by {handler}.as_count() > 0.05"
+    )
+    assertEquals(DatadogQuery.gate(grouped), Some(Right("sum(last_15m):sum:billing.webhook_result{*} by {handler}.as_count() >= 20")))
+
+  test("max on a distribution is the exact max"):
+    val slowest = Alert.Measure.unsafeFrom(
+      "slowest", "slowest call", Signal.max(Latency)(Filter.All()), 30.minutes, critical = 1.0, groupBy = List(Latency.handler)
+    )
+    assertEquals(q(slowest), "max(last_30m):max:billing.webhook_duration{*} by {handler} > 1")
+
+  test("onMissingData maps to on_missing_data; counts only default to zero under Default"):
+    def count(o: OnMissingData) = Alert.Count.unsafeFrom(
+      s"errors-$o", "errors", Signal.count(Results)(Results.outcome === Outcome.Failed), 1.hour, critical = 5, onMissingData = o
+    )
+    def option(a: Alert) =
+      val m = renderer.render("g", List(a)).fold(e => fail(e.mkString), identity).head.signal
+      json(DatadogMonitorRenderer.toJson(m)).hcursor.downField("options")
+    assertEquals(OnMissingData.values.toList.map(o => option(count(o)).downField("on_missing_data").as[String].toOption),
+      List(Some("default"), Some("show_no_data"), Some("show_and_notify_no_data"), Some("resolve")))
+    assertEquals(option(count(OnMissingData.Resolve)).downField("notify_no_data").focus, None)
+    assert(q(count(OnMissingData.Default)).contains("default_zero("))
+    assertEquals(q(count(OnMissingData.NotifyNoData)), "sum(last_1h):sum:billing.webhook_result{outcome:failed}.as_count() > 5")

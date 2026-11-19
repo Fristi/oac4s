@@ -30,6 +30,21 @@ object ExampleAlerts:
       minEvents = Some(10)
     )
 
+  /** Slowest request per route over 30 minutes, like Datadog's `max(last_30m):max:... by {route} > 1`. Thresholds
+    * are bucket bounds; a route that stops serving requests resolves.
+    */
+  val slowestRequest: Alert.Measure =
+    Alert.Measure.unsafeFrom(
+      id = "http-max-latency",
+      description = "Slowest request per route",
+      signal = Signal.max(HttpRequestDuration)(Filter.All()),
+      window = 30.minutes,
+      warning = Some(Milliseconds(500)),
+      critical = Seconds(1),
+      groupBy = List(HttpRequestDuration.route),
+      onMissingData = OnMissingData.Resolve
+    )
+
   val unprocessedMails: Alert.Count =
     Alert.Count.unsafeFrom(
       id = "mail-unprocessed",
@@ -40,4 +55,4 @@ object ExampleAlerts:
       critical = 200
     )
 
-  val all: List[Alert] = Route.values.toList.map(p99Latency) ++ List(generatorPower, unprocessedMails)
+  val all: List[Alert] = Route.values.toList.map(p99Latency) ++ List(slowestRequest, generatorPower, unprocessedMails)
