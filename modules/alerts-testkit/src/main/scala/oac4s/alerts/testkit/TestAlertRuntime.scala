@@ -78,7 +78,7 @@ trait TestAlertRuntime[F[_]]:
   /** Value of `signal` over `window` at the current time (including samples recorded at `now`). */
   def value(signal: Signal, window: FiniteDuration): F[Option[Double]]
 
-  /** Value of `signal` over `window` for every group of `keys` where every leaf has base events in its window. */
+  /** Value of `signal` over `window` for every group of `keys` where every leaf has base data in its window. */
   def values(signal: Signal, window: FiniteDuration, keys: List[String]): F[Map[Map[String, String], Double]]
 
 object TestAlertRuntime:
@@ -107,10 +107,15 @@ object TestAlertRuntime:
 
     val recorder: MetricRecorder[F] = new:
       def now: F[FiniteDuration] = Impl.this.now
-      def record(metric: String, labels: Map[String, String], delta: Double): F[Unit] =
+      def record(metric: String, labels: Map[String, String], delta: Double): F[Unit] = append(metric, labels, delta)
+
+      // The metric's definition says whether samples are deltas or values, see `Evaluator`.
+      def set(metric: String, labels: Map[String, String], value: Double): F[Unit] = append(metric, labels, value)
+
+      private def append(metric: String, labels: Map[String, String], v: Double): F[Unit] =
         ref.update { s =>
           val key = SeriesKey(metric, labels)
-          s.copy(series = s.series.updated(key, s.series.getOrElse(key, Vector.empty) :+ Sample(s.now, delta)))
+          s.copy(series = s.series.updated(key, s.series.getOrElse(key, Vector.empty) :+ Sample(s.now, v)))
         }
 
     def now: F[FiniteDuration] = ref.get.map(_.now)

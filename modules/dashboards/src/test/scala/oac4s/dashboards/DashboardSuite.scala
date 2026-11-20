@@ -87,3 +87,14 @@ class DashboardSuite extends munit.FunSuite:
     assert(compileErrors("Series.of(Signal.mean(Latency)(Filter.All()))(Requests.route)").nonEmpty)
     assert(compileErrors("Widget.heatmap(Latency)(\"h\", Requests.route === Route.Home)").nonEmpty)
     assert(compileErrors("Threshold.of(Latency)(5L)").nonEmpty)
+
+  test("level series: plotted in the metric's unit, as values not rates, with thresholds of that unit"):
+    val s = Series.of(Signal.maxOverTime(Connections)(Filter.All()))(Connections.route)
+    assertEquals(s.unit, ValueUnit.Measured(Some("{connection}")))
+    assertEquals(s.perSecond, false)
+    val ok  = Widget.TimeSeries("conns", List(s), thresholds = List(Threshold.of(Connections)(100L)))
+    val bad = ok.copy(title = "bad", thresholds = List(Threshold.of(Latency)(Milliseconds(500))))
+    assert(dash(Row("r", List(ok))).isRight)
+    val err = dash(Row("r", List(bad))).left.toOption.get
+    assert(err.contains("widget 'bad': threshold 0.5 is in Measured(Some(s)), but the series are in Measured(Some({connection}))"), err)
+    assert(compileErrors("Series.rate(Connections)(Filter.All())").nonEmpty)

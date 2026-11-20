@@ -15,6 +15,11 @@ object SquantsKinds:
   def double[Q <: Quantity[Q]](in: UnitOfMeasure[Q], otelUnit: String): ValueKind[Q] =
     ValueKind.DoubleKind.contramap[Q](_.to(in)).withUnit(otelUnit)
 
-  /** Records quantities as a `Long` in `in` (rounded to the nearest whole unit), exported with `otelUnit`. */
+  /** Records quantities as a `Long` in `in` (rounded to the nearest whole unit, halves away from zero), exported
+    * with `otelUnit`.
+    */
   def long[Q <: Quantity[Q]](in: UnitOfMeasure[Q], otelUnit: String): ValueKind[Q] =
-    ValueKind.LongKind.contramap[Q](q => math.round(q.to(in))).withUnit(otelUnit)
+    ValueKind.LongKind.contramap[Q](q => roundHalfAway(q.to(in))).withUnit(otelUnit)
+
+  // Symmetric, unlike `math.round`: adding `x` and then `-x` to an up-down counter nets to zero.
+  private def roundHalfAway(x: Double): Long = if x < 0 then -math.round(-x) else math.round(x)

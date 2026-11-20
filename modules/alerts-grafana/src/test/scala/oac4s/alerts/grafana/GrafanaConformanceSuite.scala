@@ -4,7 +4,7 @@ import cats.effect.{IO, Resource}
 import io.circe.Json
 import oac4s.alerts.{Severity, Signal}
 import oac4s.alerts.conformance.*
-import oac4s.otel4s.{Otel4sCounterAlgebra, Otel4sHistogramAlgebra}
+import oac4s.otel4s.{Otel4sCounterAlgebra, Otel4sGaugeAlgebra, Otel4sHistogramAlgebra, Otel4sUpDownCounterAlgebra}
 import oac4s.promql.{Range, Shape}
 import oac4s.promql.PromQLSignal as Q
 import org.typelevel.otel4s.oteljava.OtelJava
@@ -31,6 +31,8 @@ final class GrafanaBackend(grafana: GrafanaHttp, otlpUrl: String) extends AlertB
     yield new Session:
       val counters   = Otel4sCounterAlgebra[IO](meter)
       val histograms = Otel4sHistogramAlgebra[IO](meter)
+      val gauges     = Otel4sGaugeAlgebra[IO](meter)
+      val upDownCounters = Otel4sUpDownCounterAlgebra[IO](meter)
       def flush: IO[Unit]                      = LgtmStack.flush(jsdk)
       def advance(d: FiniteDuration): IO[Unit] = IO.sleep(d)
       def observe: IO[Set[Instance]]           = instances(scenario.alerts.map(a => a.id -> a).toMap)

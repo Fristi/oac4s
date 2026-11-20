@@ -34,6 +34,8 @@ class CatalogSuite extends CatsEffectSuite:
       new Session:
         val counters   = ref.counters
         val histograms = ref.histograms
+        val gauges     = ref.gauges
+        val upDownCounters = ref.upDownCounters
         def flush                                      = ref.flush
         def advance(d: FiniteDuration)                 = ref.advance(d)
         def observe                                    = IO.pure(firing)

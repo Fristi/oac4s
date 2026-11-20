@@ -64,3 +64,9 @@ class SquantsKindsSuite extends CatsEffectSuite:
         assertEquals(pt.getCounts.asScala.map(_.longValue).toList, List(0L, 1L, 0L, 1L))
         assertEqualsDouble(pt.getSum, 2.1, 1e-9)
     }
+
+  test("long kinds round halves away from zero, so opposite amounts cancel"):
+    val toLong = SquantsKinds.long(Bytes, "By").toDouble
+    assertEquals(toLong(Bytes(2.5)), 3.0)
+    assertEquals(toLong(Bytes(-2.5)), -3.0)
+    assertEquals(toLong(Bytes(-2.4)), -2.0)

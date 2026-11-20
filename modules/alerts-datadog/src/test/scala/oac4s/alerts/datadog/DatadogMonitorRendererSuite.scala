@@ -142,3 +142,15 @@ class DatadogMonitorRendererSuite extends munit.FunSuite:
     assert(r.left.exists(_.contains("mixes sum, max")), r)
     val p = Signal.quantile(Latency)(0.99, Filter.All()) - Signal.quantile(Latency)(0.5, Filter.All())
     assertEquals(DatadogQuery.signal(p, 5.minutes), Right("percentile(last_5m):(p99:billing.webhook_duration{*} - p50:billing.webhook_duration{*})"))
+
+  test("level queries: space aggregation, then the matching time aggregation; no gate"):
+    assertEquals(q(deepQueue), "last(last_5m):sum:billing.queue_depth{*} by {handler} > 100")
+    assertEquals(q(busyAvg), "avg(last_15m):sum:billing.in_flight{handler:invoiceeventhandler} > 20")
+    assertEquals(q(idleWorkers), "min(last_10m):min:billing.in_flight{*} < 1")
+    assertEquals(DatadogQuery.gate(deepQueue), None)
+    val peak = Signal.maxOverTime(QueueDepth)(Filter.All()) / Signal.max(Latency)(Filter.All())
+    assertEquals(
+      DatadogQuery.signal(peak, 5.minutes),
+      Right("max(last_5m):(max:billing.queue_depth{*} / max:billing.webhook_duration{*})")
+    )
+    assert(DatadogQuery.signal(Signal.last(QueueDepth)(Filter.All()) / Signal.count(Results)(Filter.All()), 5.minutes).isLeft)

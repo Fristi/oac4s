@@ -29,6 +29,7 @@ class LocalLabelScopeSuite extends CatsEffectSuite:
                def now: F[FiniteDuration] = Kleisli.pure(Duration.Zero)
                def record(metric: String, labels: Map[String, String], delta: Double): F[Unit] =
                  Kleisli.liftF(ref.update(_ :+ labels))
+               def set(metric: String, labels: Map[String, String], value: Double): F[Unit] = record(metric, labels, value)
       scope = LocalLabelScope.fromLocal[F]
       alg   = TestCounterAlgebra[F](rec).withScope(scope)
       prog  =
@@ -55,6 +56,7 @@ class LocalLabelScopeSuite extends CatsEffectSuite:
                def now: F[FiniteDuration] = Kleisli.pure(Duration.Zero)
                def record(metric: String, labels: Map[String, String], delta: Double): F[Unit] =
                  Kleisli.liftF(ref.update(_ :+ (metric -> labels)))
+               def set(metric: String, labels: Map[String, String], value: Double): F[Unit] = record(metric, labels, value)
       scope = LocalLabelScope.fromLocal[F]
       hal   = TestHistogramAlgebra[F](rec).withScope(scope)
       prog  = hal.unsafeHistogram(Latency).flatMap(h => scope.scoped(TenantKey := Tenant.Acme)(hal.record(h, 2.0)))

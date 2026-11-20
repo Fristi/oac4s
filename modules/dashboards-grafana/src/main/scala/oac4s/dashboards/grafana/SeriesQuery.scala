@@ -76,4 +76,8 @@ object PromQLSeries:
     case Signal.Mean(_, _)             => "mean"
     case Signal.Max(_, _)              => "max"
     case Signal.Sum(h, _)              => s"sum ${h.name}"
+    case Signal.Last(m, _)             => s"last ${m.name}"
+    case Signal.AvgOverTime(m, _)      => s"avg ${m.name}"
+    case Signal.MaxOverTime(m, _)      => s"max ${m.name}"
+    case Signal.MinOverTime(m, _)      => s"min ${m.name}"
     case _                             => "expr"

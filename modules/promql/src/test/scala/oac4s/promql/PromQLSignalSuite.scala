@@ -104,3 +104,26 @@ class PromQLSignalSuite extends munit.FunSuite:
       s"""($okInc > 0) and on(outcome) (sum by (outcome) (increase($c{outcome="ok"}[1m] offset 1d)) > 0)"""
     )
     assertEquals(PromQLSignal.present(okC.orZero / allC, fixed, "> 0"), s"$allInc > 0")
+
+  test("level leaves: statistic per series, then combined across series"):
+    object Depth extends oac4s.GaugeDef[Long]("queue.depth", ValueKind.LongKind):
+      val outcome = label[Outcome]("outcome")
+    val sel = """queue_depth{outcome="ok",env=~"$env"}[$__rate_interval]"""
+    val ok  = Depth.outcome === Outcome.Ok
+    assertEquals(PromQLSignal.unsafeSignal(Signal.last(Depth)(ok), shape), s"sum by (outcome) (last_over_time($sel))")
+    assertEquals(PromQLSignal.unsafeSignal(Signal.avgOverTime(Depth)(ok), shape), s"sum by (outcome) (avg_over_time($sel))")
+    assertEquals(PromQLSignal.unsafeSignal(Signal.maxOverTime(Depth)(ok), shape), s"max by (outcome) (max_over_time($sel))")
+    assertEquals(PromQLSignal.unsafeSignal(Signal.minOverTime(Depth)(ok), shape), s"min by (outcome) (min_over_time($sel))")
+    assertEquals(
+      PromQLSignal.signal(Signal.last(Depth)(Filter.All()).shifted(1.hour), 5.minutes),
+      "sum(last_over_time(queue_depth[5m] offset 1h))"
+    )
+
+  test("present: a level base has data where a series has a value, whatever the event cutoff"):
+    object Depth extends oac4s.GaugeDef[Long]("queue.depth", ValueKind.LongKind):
+      val outcome = label[Outcome]("outcome")
+    val s = Signal.last(Depth)(Filter.All()) / Signal.count(Weird)(Filter.All())
+    assertEquals(
+      PromQLSignal.present(s, fixed, ">= 5"),
+      s"(count by (outcome) (last_over_time(queue_depth[1m])) > 0) and on(outcome) ($allInc >= 5)"
+    )

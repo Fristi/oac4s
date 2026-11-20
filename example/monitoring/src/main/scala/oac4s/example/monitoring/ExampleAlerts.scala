@@ -1,6 +1,7 @@
 package oac4s.example.monitoring
 
 import _root_.squants.energy.Kilowatts
+import _root_.squants.thermal.Celsius
 import _root_.squants.time.{Milliseconds, Seconds}
 import oac4s.alerts.*
 import oac4s.example.metrics.*
@@ -45,14 +46,28 @@ object ExampleAlerts:
       onMissingData = OnMissingData.Resolve
     )
 
-  val unprocessedMails: Alert.Count =
-    Alert.Count.unsafeFrom(
+  /** Mails waiting per mailbox right now: an up-down counter, so it drops as soon as mails are processed. */
+  val unprocessedMails: Alert.Level =
+    Alert.Level.unsafeFrom(
       id = "mail-unprocessed",
-      description = "Unprocessed mails in the last 5 minutes",
-      signal = Signal.count(UnprocessedMails)(Filter.All()),
+      description = "Unprocessed mails per mailbox",
+      signal = Signal.last(UnprocessedMails)(Filter.All()),
       window = 5.minutes,
-      warning = Some(50),
-      critical = 200
+      warning = Some(50L),
+      critical = 200L,
+      groupBy = List(UnprocessedMails.mailbox)
     )
 
-  val all: List[Alert] = Route.values.toList.map(p99Latency) ++ List(slowestRequest, generatorPower, unprocessedMails)
+  /** Hottest any generator got in the last 5 minutes. */
+  val generatorOverheating: Alert.Level =
+    Alert.Level.unsafeFrom(
+      id = "generator-overheating",
+      description = "Generator peak temperature",
+      signal = Signal.maxOverTime(GeneratorTemperature)(Filter.All()),
+      window = 5.minutes,
+      warning = Some(Celsius(80)),
+      critical = Celsius(95),
+      groupBy = List(GeneratorTemperature.generator)
+    )
+
+  val all: List[Alert] = Route.values.toList.map(p99Latency) ++ List(slowestRequest, generatorPower, generatorOverheating, unprocessedMails)

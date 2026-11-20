@@ -29,7 +29,7 @@ enum OnMissingData:
   case Resolve
 
 /** Backend-neutral alert definition, with one case per kind of signal. Each case sets its threshold type (a raw
-  * count, a [[Percent]], or a value in the histogram's unit) and only has the options that make sense for it.
+  * count, a [[Percent]], or a value in the metric's unit) and only has the options that make sense for it.
   *
   * You can only build one through the validating factories on the case companions: `from` returns an `Either` and
   * `unsafeFrom` throws (handy for statically known alerts and tests). So every `Alert` value is valid.
@@ -255,12 +255,72 @@ object Alert:
     ): Measure =
       orThrow(from(id, description, signal, window, critical, warning, comparator, minEvents, pendingFor, labels, groupBy, onMissingData))
 
+  /** Fires when a statistic of a gauge's or up-down counter's value ([[Signal.Last]], [[Signal.AvgOverTime]],
+    * [[Signal.MaxOverTime]], [[Signal.MinOverTime]]) crosses the threshold. Thresholds are given in the metric's own
+    * type and converted like recorded values, e.g. `Celsius(90)` on a gauge recorded in kelvin. A group has data once
+    * one of its series has a value; backends keep exporting the last value, so it doesn't go missing again.
+    */
+  final case class Level private (
+      id: String,
+      description: String,
+      signal: Signal.Level[?],
+      window: FiniteDuration,
+      critical: Double,
+      warning: Option[Double],
+      comparator: Comparator,
+      pendingFor: Option[FiniteDuration],
+      labels: Map[String, String],
+      groupBy: List[Label[?, ?]],
+      onMissingData: OnMissingData
+  ) extends Alert:
+    def minEvents: Option[Long] = None
+    def thresholds: List[(Severity, Double)] =
+      warning.map(Severity.Warning -> _).toList :+ (Severity.Critical -> critical)
+
+  object Level:
+    def from[A](
+        id: String,
+        description: String,
+        signal: Signal.Level[A],
+        window: FiniteDuration,
+        critical: A,
+        warning: Option[A] = None,
+        comparator: Comparator = Comparator.Above,
+        pendingFor: Option[FiniteDuration] = None,
+        labels: Map[String, String] = Map.empty,
+        groupBy: List[Label[?, ?]] = Nil,
+        onMissingData: OnMissingData = OnMissingData.Resolve
+    ): Either[String, Level] =
+      val toDouble = signal.metric.kind.toDouble
+      val crit     = toDouble(critical)
+      val warn     = warning.map(toDouble)
+      val errors   = common(id, window, pendingFor) ++ finite(crit :: warn.toList) ++ signal.validate ++ grouping(signal, groupBy)
+      validated(id, errors)(
+        new Level(id, description, signal, window, crit, warn, comparator, pendingFor, labels, groupBy, onMissingData)
+      )
+
+    /** Like [[from]], but throws `IllegalArgumentException` on invalid input. */
+    def unsafeFrom[A](
+        id: String,
+        description: String,
+        signal: Signal.Level[A],
+        window: FiniteDuration,
+        critical: A,
+        warning: Option[A] = None,
+        comparator: Comparator = Comparator.Above,
+        pendingFor: Option[FiniteDuration] = None,
+        labels: Map[String, String] = Map.empty,
+        groupBy: List[Label[?, ?]] = Nil,
+        onMissingData: OnMissingData = OnMissingData.Resolve
+    ): Level =
+      orThrow(from(id, description, signal, window, critical, warning, comparator, pendingFor, labels, groupBy, onMissingData))
+
   /** Fires when a composite signal (arithmetic, functions and time shifts over one or more metrics, see [[Signal]])
     * crosses the threshold. Thresholds are in the expression's own scale. Group by labels of the signal's metric or,
     * across metrics, by shared label keys every metric declares. A group has data when every leaf of the signal has
-    * base events in its window.
+    * base data in its window: events, or a value for gauges and up-down counters.
     *
-    * Single signals have dedicated cases ([[Count]], [[Ratio]], [[Measure]]) and are rejected here, except
+    * Single signals have dedicated cases ([[Count]], [[Ratio]], [[Measure]], [[Level]]) and are rejected here, except
     * [[Signal.Sum]].
     */
   final case class Expr private (
@@ -295,8 +355,8 @@ object Alert:
         onMissingData: OnMissingData = OnMissingData.Resolve
     ): Either[String, Expr] =
       val shape = signal match
-        case _: Signal.Count[?] | _: Signal.Fraction | _: Signal.Measure[?] =>
-          List("use Alert.Count, Alert.Ratio or Alert.Measure for a single signal")
+        case _: Signal.Count[?] | _: Signal.Fraction | _: Signal.Measure[?] | _: Signal.Level[?] =>
+          List("use Alert.Count, Alert.Ratio, Alert.Measure or Alert.Level for a single signal")
         case _ if signal.leaves.isEmpty => List("the signal needs at least one metric")
         case _                          => Nil
       val errors = common(id, window, pendingFor) ++ finite(critical :: warning.toList) ++ shape ++ signal.validate ++

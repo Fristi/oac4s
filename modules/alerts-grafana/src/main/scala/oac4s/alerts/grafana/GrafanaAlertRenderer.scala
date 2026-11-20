@@ -142,6 +142,7 @@ object GrafanaAlertRenderer:
   def annotations(alert: Alert, threshold: Double): Map[String, String] =
     val unit = alert match
       case m: Alert.Measure => m.signal.metric.effectiveUnit.fold("")(u => s" $u")
+      case l: Alert.Level   => l.signal.metric.effectiveUnit.fold("")(u => s" $u")
       case _                => ""
     Map("summary" -> alert.description, "threshold" -> s"$threshold$unit")
 

@@ -13,10 +13,7 @@ final class Otel4sCounterAlgebra[F[_]: Functor](meter: Meter[F]) extends Counter
   type Counter[M, A]   = Otel4sCounter[F, M, A]
   type CounterValue[A] = MeasurementValue[A]
 
-  protected val CounterValues: Primitives[MeasurementValue] = new:
-    def long: MeasurementValue[Long]     = MeasurementValue[Long]
-    def double: MeasurementValue[Double] = MeasurementValue[Double]
-    def contramap[A, B](fa: MeasurementValue[A])(f: B => A): MeasurementValue[B] = fa.contramap(f)
+  protected val CounterValues: Primitives[MeasurementValue] = MeasurementValues
 
   protected def createCounter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
     given MeasurementValue[A] = definition.kind.select(CounterValues)

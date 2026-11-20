@@ -1,7 +1,7 @@
 package oac4s.dashboards
 
 import _root_.squants.time.{Milliseconds, Seconds, Time}
-import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, LabelKey, StringValued, ValueKind}
+import oac4s.{Buckets, CounterDef, GaugeDef, HistogramDef, LabelCodec, LabelKey, StringValued, ValueKind}
 import oac4s.alerts.*
 import oac4s.filter.*
 import oac4s.squants.SquantsKinds
@@ -30,6 +30,12 @@ object Requests extends CounterDef[Long]("http.requests", ValueKind.LongKind):
   val outcome = label[Outcome]("outcome")
   val env     = label(EnvKey)
   val tenant  = label(TenantKey)
+
+/** Open connections, a gauge scoped by the dashboard variables. */
+object Connections extends GaugeDef[Long]("http.connections", ValueKind.LongKind, unit = Some("{connection}")):
+  val route  = label[Route]("route")
+  val env    = label(EnvKey)
+  val tenant = label(TenantKey)
 
 /** Latency in squants `Time`, recorded in seconds. */
 object Latency

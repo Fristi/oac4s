@@ -101,15 +101,48 @@ boundaries. `fractionAbove` is exact, and its bound must be one of the boundarie
 SLO-style alerts. Measures and fractions have no value without observations in the window, so they never fire on
 idle traffic; `minEvents` raises that cutoff.
 
+## Gauges and up-down counters
+
+A `GaugeDef` holds the last recorded value of each label set (a temperature, a queue length sampled from elsewhere).
+An `UpDownCounterDef` holds the sum of everything added, positive or negative (open connections, queued items). Both
+have the same labels as a `CounterDef`. Record them with a `GaugeAlgebra[F]` (`record`) or an
+`UpDownCounterAlgebra[F]` (`add`, `inc`, `dec`): `Otel4sGaugeAlgebra`, `Otel4sUpDownCounterAlgebra`, the
+`TestGaugeAlgebra` / `TestUpDownCounterAlgebra` in the testkit, or `withScope` for contextual labels.
+
+```scala
+object ActiveRequests extends UpDownCounterDef[Long]("http.server.active_requests", ValueKind.LongKind):
+  val route = label[Route]("route")
+
+for
+  c <- udc.unsafeUpDownCounter(ActiveRequests)
+  _ <- udc.inc(c, ActiveRequests.route := Route.Home)
+  _ <- udc.dec(c, ActiveRequests.route := Route.Home)
+yield ()
+```
+
+They have values, not events, so `Signal.count` and `Signal.ratio` don't accept them. Query their value within the
+window instead, and alert with `Alert.Level`:
+
+| Signal                       | Value                                            | PromQL                             |
+|------------------------------|--------------------------------------------------|------------------------------------|
+| `Signal.last(m)(filter)`     | sum over the series of each one's latest value   | `sum(last_over_time(...))`         |
+| `Signal.avgOverTime(m)(filter)` | sum over the series of each one's average     | `sum(avg_over_time(...))`          |
+| `Signal.maxOverTime(m)(filter)` | largest value of any series                   | `max(max_over_time(...))`          |
+| `Signal.minOverTime(m)(filter)` | smallest value of any series                  | `min(min_over_time(...))`          |
+
+Each pairs the per-series statistic with the one cross-series aggregation Datadog agrees on, so group by a label
+where the total isn't what you want. A level alert resolves as soon as the value drops, not once the window passes,
+and a series that has a value never goes missing again (the SDK keeps exporting it).
+
 ## Modules
 
 All library modules live under `modules/`; a runnable end-to-end example is in [`example/`](example/README.md).
 
 | Module              | Purpose                                                                       | Status   |
 |---------------------|-------------------------------------------------------------------------------|----------|
-| `core`              | `CounterDef`, `HistogramDef`, closed-set and shared (`LabelKey`) labels, `CounterAlgebra[F]`, `HistogramAlgebra[F]` | ✅ |
+| `core`              | `CounterDef`, `HistogramDef`, `GaugeDef`, `UpDownCounterDef`, closed-set and shared (`LabelKey`) labels, and an algebra for each | ✅ |
 | `context`           | Fills shared labels from the ambient scope (`LabelScope`, `withScope`)        | ✅       |
-| `otel4s`            | Metrics backend on [otel4s](https://github.com/typelevel/otel4s) (OTLP), counters and histograms | ✅ |
+| `otel4s`            | Metrics backend on [otel4s](https://github.com/typelevel/otel4s) (OTLP): counters, histograms, gauges and up-down counters | ✅ |
 | `squants`           | Typed metric values from [squants](https://github.com/typelevel/squants), any unit of measure | ✅ |
 | `coulomb`           | Typed metric values from [coulomb](https://github.com/erikerlandson/coulomb), any unit, converted between compatible units | ✅ |
 | `cats-effect`       | `LabelScope` on `IOLocal`                                                     | ✅       |
@@ -130,7 +163,8 @@ All library modules live under `modules/`; a runnable end-to-end example is in [
 | `datadog4s`         | Metrics backend on datadog4s                                                  | planned  |
 | `zio`               | `LabelScope` on `FiberRef`, metrics on zio-telemetry                          | planned  |
 
-To add a metrics backend, implement `CounterAlgebra[F]` and `HistogramAlgebra[F]`. To add an alert or dashboard target, implement
+To add a metrics backend, implement `CounterAlgebra[F]`, `HistogramAlgebra[F]`, `GaugeAlgebra[F]` and
+`UpDownCounterAlgebra[F]`. To add an alert or dashboard target, implement
 `AlertRenderer[Out]` or `DashboardRenderer[Out]`.
 
 ## Contextual labels

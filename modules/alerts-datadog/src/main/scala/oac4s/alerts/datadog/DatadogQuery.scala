@@ -1,7 +1,7 @@
 package oac4s.alerts.datadog
 
 import com.datadog.api.client.v1.model.OnMissingDataOption
-import oac4s.{CounterDef, HistogramDef, MetricDef}
+import oac4s.{CounterDef, EventDef, HistogramDef}
 import oac4s.alerts.*
 import oac4s.filter.Filter
 import scala.concurrent.duration.FiniteDuration
@@ -11,6 +11,8 @@ import scala.concurrent.duration.FiniteDuration
   * Assumes metrics reach Datadog through OTLP (Datadog Agent or exporter) with default settings: names are kept as
   * defined (`billing_service.webhook_handler_result`), attributes become tags, counters become `count` metrics and
   * histograms become distributions (`histograms.mode: distributions`), queried with `count:`, `sum:` and `pXX:`.
+  * Gauges and up-down counters become `gauge` metrics; up-down counters only with cumulative temporality (the
+  * default), since delta temporality would turn them into counts.
   */
 object DatadogQuery:
   /** Percentiles Datadog computes for distributions. */
@@ -45,7 +47,7 @@ object DatadogQuery:
   def by(keys: List[String]): String = if keys.isEmpty then "" else keys.map(tag).mkString(" by {", ",", "}")
 
   /** Number of events of `metric` matching `f`: counter increments or histogram observations. */
-  def events(metric: MetricDef[?], f: Filter[?], keys: List[String] = Nil): String = metric match
+  def events(metric: EventDef[?], f: Filter[?], keys: List[String] = Nil): String = metric match
     case c: CounterDef[?]   => s"sum:${c.name}${scope(f)}${by(keys)}.as_count()"
     case h: HistogramDef[?] => s"count:${h.name}${scope(f)}${by(keys)}.as_count()"
 
@@ -67,6 +69,10 @@ object DatadogQuery:
     def of(l: Signal.Leaf) = l match
       case _: Signal.Quantile[?, ?] => "percentile"
       case _: Signal.Max[?, ?]      => "max"
+      case _: Signal.Last[?, ?]        => "last"
+      case _: Signal.AvgOverTime[?, ?] => "avg"
+      case _: Signal.MaxOverTime[?, ?] => "max"
+      case _: Signal.MinOverTime[?, ?] => "min"
       case _                        => "sum"
     s.leaves.map(of).distinct match
       case Nil      => Right("sum")
@@ -91,6 +97,11 @@ object DatadogQuery:
         Right(s"max:${h.name}${scope(f)}$b")
       case Signal.Mean(h, f) =>
         Right(s"sum:${h.name}${scope(f)}$b.as_count() / ${events(h, f, keys)}")
+      // Space aggregation first, then time: these pairs agree with the per-series PromQL, see `Signal.Level`.
+      case Signal.Last(m, f)        => Right(s"sum:${m.name}${scope(f)}$b")
+      case Signal.AvgOverTime(m, f) => Right(s"sum:${m.name}${scope(f)}$b")
+      case Signal.MaxOverTime(m, f) => Right(s"max:${m.name}${scope(f)}$b")
+      case Signal.MinOverTime(m, f) => Right(s"min:${m.name}${scope(f)}$b")
 
   /** A composite: the formula over the leaves' queries. Datadog matches the queries by their `by` tags. */
   private def expr(s: Signal, window: FiniteDuration, keys: List[String]): Either[String, String] = s match
@@ -130,7 +141,7 @@ object DatadogQuery:
     val cutoff = alert match
       case r: Alert.Ratio   => r.minEvents.map(n => (r.signal.metric, r.signal.base, n))
       case m: Alert.Measure => m.minEvents.map(n => (m.signal.metric, m.signal.filter, n))
-      case _: Alert.Count | _: Alert.Expr => None
+      case _: Alert.Count | _: Alert.Expr | _: Alert.Level => None
     cutoff.map((metric, filter, n) => window(alert.window).map(w => s"sum($w):${events(metric, filter, alert.groupKeys)} >= $n"))
 
   /** Datadog's `on_missing_data` for the alert. */

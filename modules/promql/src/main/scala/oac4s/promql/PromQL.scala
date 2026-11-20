@@ -1,19 +1,20 @@
 package oac4s.promql
 
-import oac4s.{CounterDef, HistogramDef, MetricDef}
+import oac4s.{CounterDef, EventDef, GaugeDef, HistogramDef, LevelDef, MetricDef, UpDownCounterDef}
 import oac4s.filter.Filter
 import scala.concurrent.duration.FiniteDuration
 
 /** Maps OpenTelemetry metric names to the names Prometheus stores them under. Mirrors Prometheus' default OTLP
-  * translation strategy (`UnderscoreEscapingWithSuffixes`) for monotonic sums (counters) and explicit-bucket
-  * histograms (classic `_bucket` / `_sum` / `_count` series).
+  * translation strategy (`UnderscoreEscapingWithSuffixes`) for monotonic sums (counters), explicit-bucket
+  * histograms (classic `_bucket` / `_sum` / `_count` series), gauges and non-monotonic sums (up-down counters).
   */
 object PrometheusNaming:
   private val unitSuffixes: Map[String, String] = Map(
     "ms" -> "milliseconds", "s" -> "seconds", "us" -> "microseconds", "ns" -> "nanoseconds",
     "min" -> "minutes", "h" -> "hours", "d" -> "days",
     "By" -> "bytes", "KiBy" -> "kibibytes", "MiBy" -> "mebibytes", "GiBy" -> "gibibytes",
-    "KBy" -> "kilobytes", "MBy" -> "megabytes", "GBy" -> "gigabytes",
+    "TiBy" -> "tebibytes", "KBy" -> "kilobytes", "MBy" -> "megabytes", "GBy" -> "gigabytes", "TBy" -> "terabytes",
+    "m" -> "meters", "g" -> "grams", "Cel" -> "celsius",
     "%" -> "percent", "Hz" -> "hertz", "V" -> "volts", "A" -> "amperes", "J" -> "joules", "W" -> "watts"
   )
 
@@ -43,11 +44,24 @@ object PrometheusNaming:
     val n = withUnit(d)
     if n.endsWith("_total") then n else s"${n}_total"
 
+  /** Gauges get no `_total`; a dimensionless (`"1"`) gauge gets `_ratio`, as Prometheus does for gauges only. */
+  def gaugeName(d: GaugeDef[?]): String =
+    val n = withUnit(d)
+    if d.effectiveUnit.map(_.trim).contains("1") && !n.endsWith("_ratio") then s"${n}_ratio" else n
+
+  /** Non-monotonic sums get no `_total`. */
+  def upDownCounterName(d: UpDownCounterDef[?]): String = withUnit(d)
+
+  /** The series holding the values of `d`. */
+  def levelName(d: LevelDef[?]): String = d match
+    case g: GaugeDef[?]         => gaugeName(g)
+    case u: UpDownCounterDef[?] => upDownCounterName(u)
+
   /** Base name of a histogram; its series are `<base>_bucket`, `<base>_sum` and `<base>_count`. */
   def histogramName(d: HistogramDef[?]): String = withUnit(d)
 
   /** The series counting events of `d`: a counter's `_total`, a histogram's `_count`. */
-  def eventsName(d: MetricDef[?]): String = d match
+  def eventsName(d: EventDef[?]): String = d match
     case c: CounterDef[?]   => counterName(c)
     case h: HistogramDef[?] => s"${histogramName(h)}_count"
 
@@ -93,18 +107,22 @@ object PromQL:
     if m.isEmpty then series else s"$series{$m}"
 
   /** Selects the events of `metric` (see [[PrometheusNaming.eventsName]]). */
-  def selector(metric: MetricDef[?], f: Filter[?]): String = selector(PrometheusNaming.eventsName(metric), f)
+  def selector(metric: EventDef[?], f: Filter[?]): String = selector(PrometheusNaming.eventsName(metric), f)
 
   /** Sum of the per-series increase (or rate) of the matching series, aggregated as `shape` says. */
   def aggregate(series: String, f: Filter[?], shape: Shape, extraBy: List[String] = Nil): String =
     s"${shape.sum(extraBy)}(${shape.fn}(${selector(series, f, shape.scope)}[${shape.range.render}]${shape.offsetClause}))"
+
+  /** `op` across the matching series of `fn` (e.g. `last_over_time`) of each series over the range. */
+  def overTime(series: String, f: Filter[?], shape: Shape, fn: String, op: String): String =
+    s"${shape.agg(op)}($fn(${selector(series, f, shape.scope)}[${shape.range.render}]${shape.offsetClause}))"
 
   /** Total increase of the matching series over the window. */
   def increase(series: String, f: Filter[?], window: FiniteDuration): String =
     aggregate(series, f, Shape(Range.Fixed(window)))
 
   /** Number of events of `metric` matching `f` within the window. */
-  def increase(metric: MetricDef[?], f: Filter[?], window: FiniteDuration): String =
+  def increase(metric: EventDef[?], f: Filter[?], window: FiniteDuration): String =
     increase(PrometheusNaming.eventsName(metric), f, window)
 
   /** Increase of `h`'s buckets, kept apart by `le` (plus `shape.by`): the input of `histogram_quantile`. */
@@ -164,6 +182,9 @@ final case class Shape(
   def offsetClause: String = if offset.toMillis > 0 then s" offset ${PromQL.duration(offset)}" else ""
 
   /** `sum` or `sum by (k1, k2) `, ready to be followed by the parenthesised argument. */
-  def sum(extraBy: List[String] = Nil): String = extraBy ++ by match
-    case Nil => "sum"
-    case ks  => s"sum by (${ks.mkString(", ")}) "
+  def sum(extraBy: List[String] = Nil): String = agg("sum", extraBy)
+
+  /** `op` or `op by (k1, k2) `, ready to be followed by the parenthesised argument. */
+  def agg(op: String, extraBy: List[String] = Nil): String = extraBy ++ by match
+    case Nil => op
+    case ks  => s"$op by (${ks.mkString(", ")}) "

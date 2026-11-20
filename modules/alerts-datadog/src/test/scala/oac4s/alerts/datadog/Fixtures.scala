@@ -1,6 +1,6 @@
 package oac4s.alerts.datadog
 
-import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, LabelKey, StringValued, ValueKind}
+import oac4s.{Buckets, CounterDef, GaugeDef, HistogramDef, LabelCodec, LabelKey, StringValued, UpDownCounterDef, ValueKind}
 import oac4s.alerts.*
 import oac4s.filter.*
 import scala.concurrent.duration.*
@@ -26,6 +26,12 @@ object Requests extends CounterDef[Long]("billing.requests", ValueKind.LongKind)
 
 object Payload extends HistogramDef[Double]("billing.payload", Buckets.unsafeFrom(ValueKind.DoubleKind.withUnit("By"))(100.0, 1000.0)):
   val handler = label(HandlerKey)
+
+object QueueDepth extends GaugeDef[Long]("billing.queue_depth", ValueKind.LongKind):
+  val handler = label[Handler]("handler")
+
+object InFlight extends UpDownCounterDef[Long]("billing.in_flight", ValueKind.LongKind):
+  val handler = label[Handler]("handler")
 
 object Fixtures:
   val inv = Results.handler === Handler.InvoiceEventHandler
@@ -84,7 +90,34 @@ object Fixtures:
     comparator = Comparator.Below
   )
 
-  val all = List(failureRate, errors, p99, slow, mean, idle)
+  val deepQueue = Alert.Level.unsafeFrom(
+    id = "deep-queue",
+    description = "queue too deep",
+    signal = Signal.last(QueueDepth)(Filter.All()),
+    window = 5.minutes,
+    warning = Some(50L),
+    critical = 100L,
+    groupBy = List(QueueDepth.handler)
+  )
+
+  val busyAvg = Alert.Level.unsafeFrom(
+    id = "busy-avg",
+    description = "in-flight on average",
+    signal = Signal.avgOverTime(InFlight)(InFlight.handler === Handler.InvoiceEventHandler),
+    window = 15.minutes,
+    critical = 20L
+  )
+
+  val idleWorkers = Alert.Level.unsafeFrom(
+    id = "idle-workers",
+    description = "in-flight dropped to zero",
+    signal = Signal.minOverTime(InFlight)(Filter.All()),
+    window = 10.minutes,
+    critical = 1L,
+    comparator = Comparator.Below
+  )
+
+  val all = List(failureRate, errors, p99, slow, mean, idle, deepQueue, busyAvg, idleWorkers)
 
   private val failed = Signal.count(Results)(Results.outcome === Outcome.Failed)
 

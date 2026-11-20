@@ -111,3 +111,15 @@ class GrafanaDashboardRendererSuite extends munit.FunSuite:
     val s = Series.expr(Signal.count(Requests)(Filter.All()) / Signal.count(Jobs)(Filter.All()))(TenantKey)
     val d = Dashboard.from("x", "x", rows = List(Row("r", List(Widget.TimeSeries("t", List(s))))))
     assert(d.left.exists(_.contains("tenant is not a label of http.requests, jobs.run")), d)
+
+  test("level series: over-time statistic per series, combined across series, named in the legend"):
+    import oac4s.signal.Signal
+    val s = Series.of(Signal.last(Connections)(Filter.All()))(Connections.route)
+    val d = Dashboard.from("conns", "Conns", List(Row("r", List(Widget.TimeSeries("Conns", List(s))))), variables = List(Variable(EnvKey), Variable(TenantKey)))
+    val all = parse(renderer.renderJson(d.toOption.get)).fold(throw _, identity).hcursor.downField("panels").values.get.toList
+    val q   = all.find(_.hcursor.get[String]("title").contains("Conns")).getOrElse(fail("no panel")).hcursor
+    assertEquals(
+      expr(q),
+      """sum by (route) (last_over_time(http_connections{env=~"$env",tenant=~"$tenant"}[$__rate_interval]))"""
+    )
+    assertEquals(q.downField("targets").downN(0).get[String]("legendFormat"), Right("last http.connections {{route}}"))

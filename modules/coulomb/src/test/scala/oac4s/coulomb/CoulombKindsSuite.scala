@@ -77,3 +77,8 @@ class CoulombKindsSuite extends CatsEffectSuite:
     assert(compileErrors(
       "(alg: Otel4sHistogramAlgebra[IO], h: alg.Histogram[Latency.type, Quantity[Double, Second]]) => alg.record(h, 2L.withUnit[Byte])"
     ).nonEmpty)
+
+  test("Long quantities round halves away from zero, so opposite amounts cancel"):
+    val accepts = summon[oac4s.Accepts[Quantity[Long, Byte], Quantity[Double, Byte]]]
+    assertEquals(accepts(2.5.withUnit[Byte]).value, 3L)
+    assertEquals(accepts((-2.5).withUnit[Byte]).value, -3L)

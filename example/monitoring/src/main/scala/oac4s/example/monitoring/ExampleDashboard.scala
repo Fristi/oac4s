@@ -1,5 +1,6 @@
 package oac4s.example.monitoring
 
+import _root_.squants.thermal.Celsius
 import oac4s.alerts.{Severity, Signal}
 import oac4s.dashboards.*
 import oac4s.example.metrics.*
@@ -34,13 +35,22 @@ object ExampleDashboard:
             "Median power by generator",
             List(Series.of(Signal.quantile(GeneratorPower)(0.5, Filter.All()))(GeneratorPower.generator))
           ),
+          Widget.TimeSeries(
+            "Temperature by generator",
+            List(Series.of(Signal.last(GeneratorTemperature)(Filter.All()))(GeneratorTemperature.generator)),
+            thresholds = List(Threshold.of(GeneratorTemperature)(Celsius(95)))
+          ),
+          Widget.forAlert(ExampleAlerts.generatorOverheating),
           Widget.heatmap(GeneratorPower)("Power distribution", width = 24)
         )
       ),
       Row(
         "Mail",
         List(
-          Widget.TimeSeries("Unprocessed mails/s by mailbox", List(Series.rate(UnprocessedMails)(Filter.All(), UnprocessedMails.mailbox))),
+          Widget.TimeSeries(
+            "Unprocessed mails by mailbox",
+            List(Series.of(Signal.last(UnprocessedMails)(Filter.All()))(UnprocessedMails.mailbox))
+          ),
           Widget.forAlert(ExampleAlerts.unprocessedMails)
         )
       )

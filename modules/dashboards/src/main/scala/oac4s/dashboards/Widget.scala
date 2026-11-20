@@ -1,6 +1,6 @@
 package oac4s.dashboards
 
-import oac4s.{HistogramDef, LabelKey, MetricDef}
+import oac4s.{HistogramDef, LabelKey, LevelDef, MetricDef}
 import oac4s.alerts.{Alert, Percent, Severity}
 import oac4s.filter.Filter
 import oac4s.signal.Signal
@@ -16,6 +16,12 @@ object Threshold:
     */
   def of[A](metric: HistogramDef[A])(value: A, severity: Severity = Severity.Critical): Threshold =
     new Threshold(metric.kind.toDouble(value), severity, Some(ValueUnit.Measured(metric.effectiveUnit)))
+
+  /** A value in the unit of a gauge or up-down counter, converted like recorded values. */
+  def of[A](metric: LevelDef[A])(value: A, severity: Severity): Threshold =
+    new Threshold(metric.kind.toDouble(value), severity, Some(ValueUnit.Measured(metric.effectiveUnit)))
+
+  def of[A](metric: LevelDef[A])(value: A): Threshold = of(metric)(value, Severity.Critical)
 
   /** A fraction, for ratio series. */
   def percent(p: Percent, severity: Severity = Severity.Critical): Threshold =

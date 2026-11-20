@@ -9,6 +9,7 @@ class DatadogRenderConformanceSuite extends munit.FunSuite:
   /** Features Datadog can't render, with the reason. */
   def gap(f: Feature): Option[String] = f match
     case Feature.Quantile(q) if !DatadogQuery.Percentiles.contains(q) => Some(s"no p${q * 100} for distributions")
+    case Feature.MixedTimeAggregation                                 => Some("a monitor has one time aggregation")
     case _                                                            => None
 
   private val renderer = DatadogMonitorRenderer()

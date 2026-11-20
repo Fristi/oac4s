@@ -1,6 +1,6 @@
 package oac4s.signal
 
-import oac4s.{HistogramDef, Label, LabelKey, MetricDef}
+import oac4s.{EventDef, HistogramDef, Label, LabelKey, LevelDef, MetricDef}
 import oac4s.filter.Filter
 import scala.concurrent.duration.{Duration, FiniteDuration}
 
@@ -9,7 +9,9 @@ import scala.concurrent.duration.{Duration, FiniteDuration}
   * Leaves ([[Signal.Leaf]]) measure one metric and are only built via the factories on [[Signal$ Signal]], which tie
   * the filters to the labels of the given metric. On a counter, events are increments. On a histogram, events are
   * observations (its `_count`), so [[Signal.count]] and [[Signal.ratio]] work on both. [[Signal.quantile]],
-  * [[Signal.mean]], [[Signal.max]], [[Signal.sum]] and [[Signal.fractionAbove]] are histogram-only.
+  * [[Signal.mean]], [[Signal.max]], [[Signal.sum]] and [[Signal.fractionAbove]] are histogram-only. Gauges and up-down
+  * counters have values instead of events: [[Signal.last]], [[Signal.avgOverTime]], [[Signal.maxOverTime]] and
+  * [[Signal.minOverTime]] measure them within the window.
   *
   * Signals compose with functions every backend supports the same way (PromQL and Datadog):
   * {{{
@@ -25,7 +27,8 @@ import scala.concurrent.duration.{Duration, FiniteDuration}
   *     count: a leaf whose series don't exist (in the group) has no value, use [[orZero]] to default it to zero;
   *   - an operator has a value only where all its operands have one (PromQL's binary operator matching);
   *   - division by zero and non-finite results (e.g. `log10` of 0) have no value;
-  *   - a group has data when every leaf (except those under [[orZero]]) has a base event in its window.
+  *   - a group has data when every leaf (except those under [[orZero]]) has base data in its window: a base event for
+  *     counters and histograms, a value for gauges and up-down counters.
   *
   * Deliberately not offered, since backends disagree: re-aggregation across groups (avg/min/max by), top-k, set and
   * comparison operators between signals, smoothing, forecasts and anomaly detection.
@@ -37,7 +40,7 @@ sealed trait Signal:
   /** The leaves measuring a metric, left to right. Empty for constants. */
   def leaves: List[Signal.Leaf]
 
-  /** The leaves a group needs base events of to have data, with the time shift each is evaluated at: every leaf
+  /** The leaves a group needs base data of (events, or values of a level) to have data, with the time shift each is evaluated at: every leaf
     * except those under [[orZero]], which default to zero instead.
     */
   final def bases: List[Signal.Base] =
@@ -122,20 +125,22 @@ object Signal:
       for m <- acc; v <- values(g) yield m + (key(g) -> v)
     }
 
-  /** The base events of a leaf, evaluated `shift` in the past. */
+  /** The base data of a leaf (events, or values of a level metric), evaluated `shift` in the past. */
   final case class Base(metric: MetricDef[?], filter: Filter[?], shift: FiniteDuration)
 
   /** A signal over one metric. */
   sealed trait Leaf extends Signal:
     def metric: MetricDef[?]
 
-    /** Selects the base events: those the leaf needs to have a value. */
+    /** Selects the base data: the events or values the leaf needs to have a value. */
     def baseFilter: Filter[?]
 
     final def leaves: List[Leaf] = List(this)
 
   /** A fraction of a set of base events, in `[0, 1]`. */
   sealed trait Fraction extends Leaf:
+    def metric: EventDef[?]
+
     /** Selects the base events (the denominator). */
     def base: Filter[?]
     final def baseFilter: Filter[?] = base
@@ -147,12 +152,12 @@ object Signal:
     final def baseFilter: Filter[?] = filter
 
   /** Number of events of `metric` matching `filter` within the window; no data counts as zero. */
-  final case class Count[M] private[Signal] (metric: MetricDef[?], filter: Filter[M]) extends Leaf:
+  final case class Count[M] private[Signal] (metric: EventDef[?], filter: Filter[M]) extends Leaf:
     type Metric = M
     def baseFilter: Filter[?] = filter
 
   /** Fraction of `base` events that also match `subset`: count(base && subset) / count(base). */
-  final case class Ratio[M] private[Signal] (metric: MetricDef[?], base: Filter[M], subset: Filter[M])
+  final case class Ratio[M] private[Signal] (metric: EventDef[?], base: Filter[M], subset: Filter[M])
       extends Fraction:
     type Metric = M
 
@@ -189,6 +194,31 @@ object Signal:
   final case class Sum[M, A] private[Signal] (metric: HistogramDef[A], filter: Filter[M]) extends Leaf:
     type Metric = M
     def baseFilter: Filter[?] = filter
+
+  /** A statistic of a gauge's or up-down counter's value within the window, in the metric's own unit. Each one
+    * combines series the one way PromQL (per series, then across) and Datadog (across, then over time) agree on, so
+    * keep series apart with a group-by where their total is not what you want.
+    */
+  sealed trait Level[A] extends Leaf:
+    def metric: LevelDef[A]
+    def filter: Filter[?]
+    final def baseFilter: Filter[?] = filter
+
+  /** Sum over the matching series of each series' latest value in the window. */
+  final case class Last[M, A] private[Signal] (metric: LevelDef[A], filter: Filter[M]) extends Level[A]:
+    type Metric = M
+
+  /** Sum over the matching series of each series' average value in the window. */
+  final case class AvgOverTime[M, A] private[Signal] (metric: LevelDef[A], filter: Filter[M]) extends Level[A]:
+    type Metric = M
+
+  /** Largest value any matching series had in the window. */
+  final case class MaxOverTime[M, A] private[Signal] (metric: LevelDef[A], filter: Filter[M]) extends Level[A]:
+    type Metric = M
+
+  /** Smallest value any matching series had in the window. */
+  final case class MinOverTime[M, A] private[Signal] (metric: LevelDef[A], filter: Filter[M]) extends Level[A]:
+    type Metric = M
 
   /** A number. */
   final case class Const private[Signal] (value: Double) extends Signal:
@@ -249,10 +279,10 @@ object Signal:
   private def finite(k: Double, what: String): List[String] =
     Option.unless(java.lang.Double.isFinite(k))(s"$what must be finite, got $k").toList
 
-  def count(metric: MetricDef[?])(filter: Filter[metric.type]): Count[metric.type] =
+  def count(metric: EventDef[?])(filter: Filter[metric.type]): Count[metric.type] =
     new Count(metric, filter)
 
-  def ratio(metric: MetricDef[?])(base: Filter[metric.type], subset: Filter[metric.type]): Ratio[metric.type] =
+  def ratio(metric: EventDef[?])(base: Filter[metric.type], subset: Filter[metric.type]): Ratio[metric.type] =
     new Ratio(metric, base, subset)
 
   def quantile[A](metric: HistogramDef[A])(q: Double, filter: Filter[metric.type]): Quantile[metric.type, A] =
@@ -269,6 +299,18 @@ object Signal:
 
   def fractionAbove[A](metric: HistogramDef[A])(bound: A, filter: Filter[metric.type]): FractionAbove[metric.type] =
     new FractionAbove(metric, filter, metric.kind.toDouble(bound))
+
+  def last[A](metric: LevelDef[A])(filter: Filter[metric.type]): Last[metric.type, A] =
+    new Last(metric, filter)
+
+  def avgOverTime[A](metric: LevelDef[A])(filter: Filter[metric.type]): AvgOverTime[metric.type, A] =
+    new AvgOverTime(metric, filter)
+
+  def maxOverTime[A](metric: LevelDef[A])(filter: Filter[metric.type]): MaxOverTime[metric.type, A] =
+    new MaxOverTime(metric, filter)
+
+  def minOverTime[A](metric: LevelDef[A])(filter: Filter[metric.type]): MinOverTime[metric.type, A] =
+    new MinOverTime(metric, filter)
 
   def const(value: Double): Const = new Const(value)
 

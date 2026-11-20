@@ -1,11 +1,13 @@
 package oac4s.alerts.testkit
 
-import oac4s.{CounterDef, HistogramDef, MetricDef}
+import oac4s.{CounterDef, EventDef, GaugeDef, HistogramDef, LevelDef, UpDownCounterDef}
 import oac4s.alerts.*
 import oac4s.filter.*
-import scala.concurrent.duration.FiniteDuration
+import scala.concurrent.duration.{Duration, FiniteDuration}
 
-/** A single counter increment `delta` recorded at time `at`. */
+/** A sample recorded at time `at`: a change (`delta`) of a counter, histogram series or up-down counter, or the
+  * new value of a gauge.
+  */
 final case class Sample(at: FiniteDuration, delta: Double)
 
 /** Identity of a time series: metric name plus its label set. */
@@ -42,6 +44,10 @@ object Group:
   *   - inside composites, a count or sum has a value where its series exist (were ever recorded), even if 0
   *   - operators have a value only where both sides do; division by zero and non-finite results have none
   *   - `Shift(s, d)` is `s` evaluated at `at - d`; `Per(c, u)` is `c / window * u`
+  *   - a gauge series holds its last value, an up-down counter series the sum of its deltas, from its first record
+  *     on: level series never go stale, and have data once they exist
+  *   - `Last` and `AvgOverTime` sum the per-series statistic (time-weighted mean, from the series' first record);
+  *     `MaxOverTime` and `MinOverTime` take the extreme over all series, including the value carried into the window
   */
 object Evaluator:
   type Series = Map[SeriesKey, Vector[Sample]]
@@ -56,7 +62,7 @@ object Evaluator:
     }
 
   /** Name of the series counting events of `metric`, as recorded by the test algebras. */
-  def eventsName(metric: MetricDef[?]): String = metric match
+  def eventsName(metric: EventDef[?]): String = metric match
     case c: CounterDef[?]   => c.name
     case h: HistogramDef[?] => s"${h.name}_count"
 
@@ -82,10 +88,10 @@ object Evaluator:
     selected(series, name, filter, group, extra).flatMap((_, s) => inWindow(s, window, at)).sum
 
   /** Number of events of `metric` matching `filter` within the window. */
-  def increase(series: Series, metric: MetricDef[?], filter: Filter[?], window: FiniteDuration, at: FiniteDuration): Double =
+  def increase(series: Series, metric: EventDef[?], filter: Filter[?], window: FiniteDuration, at: FiniteDuration): Double =
     increase(series, eventsName(metric), filter, window, at)
 
-  def events(series: Series, metric: MetricDef[?], filter: Filter[?], window: FiniteDuration, at: FiniteDuration, group: Group): Double =
+  def events(series: Series, metric: EventDef[?], filter: Filter[?], window: FiniteDuration, at: FiniteDuration, group: Group): Double =
     increase(series, eventsName(metric), filter, window, at, group = group)
 
   /** Cumulative bucket counts of `h` within the window, by upper bound, ending with `+Inf`. */
@@ -155,6 +161,7 @@ object Evaluator:
       case Signal.Mean(h, f) =>
         val n = observations(h, f)
         Option.when(n > 0)(increase(series, s"${h.name}_sum", f, window, at, group = group) / n)
+      case l: Signal.Level[?] => level(l, series, window, at, group)
       case Signal.Const(k) => Some(k)
       case Signal.Binary(op, a, b) =>
         for x <- value(a, series, window, at, group); y <- value(b, series, window, at, group); r <- op(x, y) yield r
@@ -164,25 +171,73 @@ object Evaluator:
         value(c, series, window, at, group).map(_ / window.toNanos.toDouble * unit.toNanos.toDouble)
       case Signal.Shift(a, by) => value(a, series, window, at - by, group)
 
-  /** Base events of `b` in its (shifted) window. */
-  def events(series: Series, b: Signal.Base, window: FiniteDuration, at: FiniteDuration, group: Group): Double =
-    events(series, b.metric, b.filter, window, at - b.shift, group)
+  /** Base data of `b` in its (shifted) window: the number of base events, or for a level metric the number of
+    * series with a value.
+    */
+  def baseData(series: Series, b: Signal.Base, window: FiniteDuration, at: FiniteDuration, group: Group): Double =
+    b.metric match
+      case e: EventDef[?] => events(series, e, b.filter, window, at - b.shift, group)
+      case l: LevelDef[?] => levelSeries(series, l, b.filter, at - b.shift, group).size.toDouble
 
-  /** Groups (values of `keys`) where some leaf of `s` has base events in its window. */
+  /** Groups (values of `keys`) where some leaf of `s` has base data in its window. */
   def observedGroups(s: Signal, keys: List[String], series: Series, window: FiniteDuration, at: FiniteDuration): Set[Map[String, String]] =
     s.bases.iterator.flatMap { b =>
-      selected(series, eventsName(b.metric), b.filter, Group.All, Map.empty)
-        .filter((_, samples) => inWindow(samples, window, at - b.shift).sum > 0)
-        .map((k, _) => Group.of(keys, k.labels))
+      val keysWithData = b.metric match
+        case e: EventDef[?] =>
+          selected(series, eventsName(e), b.filter, Group.All, Map.empty)
+            .collect { case (k, samples) if inWindow(samples, window, at - b.shift).sum > 0 => k }
+        case l: LevelDef[?] => levelSeries(series, l, b.filter, at - b.shift, Group.All).iterator.map(_._1)
+      keysWithData.map(k => Group.of(keys, k.labels))
     }.toSet
 
-  /** Groups (values of `keys`) where every leaf of `s` has base events in its window. */
+  /** Groups (values of `keys`) where every leaf of `s` has base data in its window. */
   def groupsWithData(s: Signal, keys: List[String], series: Series, window: FiniteDuration, at: FiniteDuration): Set[Map[String, String]] =
-    observedGroups(s, keys, series, window, at).filter(g => s.bases.forall(b => events(series, b, window, at, Group(keys, g)) > 0))
+    observedGroups(s, keys, series, window, at).filter(g => s.bases.forall(b => baseData(series, b, window, at, Group(keys, g)) > 0))
 
-  /** Whether `group` has data: every leaf has at least `max(1, minEvents)` base events in its window. */
+  /** Whether `group` has data: every leaf has at least `max(1, minEvents)` base events (or a level series with a
+    * value) in its window.
+    */
   def hasData(alert: Alert, series: Series, at: FiniteDuration, group: Group): Boolean =
-    alert.signal.bases.forall(b => events(series, b, alert.window, at, group) >= alert.minEvents.getOrElse(1L).max(1L))
+    alert.signal.bases.forall(b => baseData(series, b, alert.window, at, group) >= alert.minEvents.getOrElse(1L).max(1L))
+
+  /** Value steps of a level series, oldest first: each gauge sample, or the running sum of up-down counter deltas. */
+  private def steps(metric: LevelDef[?], samples: Vector[Sample]): Vector[Sample] = metric match
+    case _: GaugeDef[?] => samples
+    case _: UpDownCounterDef[?] =>
+      samples.scanLeft(Sample(Duration.Zero, 0.0))((acc, s) => Sample(s.at, acc.delta + s.delta)).tail
+
+  /** Steps of the series of `metric` matching `filter` and `group` that have a value at `at`. Level series never go
+    * stale: the SDK keeps exporting the last value.
+    */
+  private def levelSeries(series: Series, metric: LevelDef[?], filter: Filter[?], at: FiniteDuration, group: Group) =
+    selected(series, metric.name, filter, group, Map.empty)
+      .map((k, samples) => k -> steps(metric, samples).filter(_.at <= at))
+      .filter(_._2.nonEmpty)
+      .toVector
+
+  private def valueAt(steps: Vector[Sample], t: FiniteDuration): Option[Double] =
+    steps.findLast(_.at <= t).map(_.delta)
+
+  /** Time-weighted mean of a step function over `[max(from, first step), to]`; the value itself over an instant. */
+  private def timeAverage(steps: Vector[Sample], from: FiniteDuration, to: FiniteDuration): Double =
+    val start  = if steps.head.at > from then steps.head.at else from
+    val points = (start +: steps.map(_.at).filter(t => t > start && t <= to)) :+ to
+    val spans  = points.zip(points.tail).map((a, b) => (b - a).toNanos.toDouble * valueAt(steps, a).get)
+    val length = (to - start).toNanos.toDouble
+    if length == 0 then valueAt(steps, to).get else spans.sum / length
+
+  /** Value of a level leaf over `(at - window, at]`: no value without a series. */
+  private def level(s: Signal.Level[?], series: Series, window: FiniteDuration, at: FiniteDuration, group: Group): Option[Double] =
+    val matching = levelSeries(series, s.metric, s.filter, at, group).map(_._2)
+    def inWindow(steps: Vector[Sample]) =
+      valueAt(steps, at - window).toVector ++ steps.collect { case Sample(t, v) if t > at - window => v }
+    Option.when(matching.nonEmpty) {
+      s match
+        case _: Signal.Last[?, ?]        => matching.map(valueAt(_, at).get).sum
+        case _: Signal.AvgOverTime[?, ?] => matching.map(timeAverage(_, at - window, at)).sum
+        case _: Signal.MaxOverTime[?, ?] => matching.flatMap(inWindow).max
+        case _: Signal.MinOverTime[?, ?] => matching.flatMap(inWindow).min
+    }
 
   /** Whether the alert's condition holds for `group` at `threshold`. */
   def condition(alert: Alert, threshold: Double, series: Series, at: FiniteDuration, group: Group = Group.All): Boolean =
@@ -194,5 +249,5 @@ object Evaluator:
             case Comparator.Above => v > threshold
             case Comparator.Below => v < threshold
         }
-    val enoughEvents = alert.minEvents.forall(n => alert.signal.bases.forall(b => events(series, b, alert.window, at, group) >= n))
+    val enoughEvents = alert.minEvents.forall(n => alert.signal.bases.forall(b => baseData(series, b, alert.window, at, group) >= n))
     crossed && enoughEvents

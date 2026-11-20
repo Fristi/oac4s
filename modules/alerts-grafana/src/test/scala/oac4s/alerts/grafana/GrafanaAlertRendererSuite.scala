@@ -199,3 +199,20 @@ class GrafanaAlertRendererSuite extends munit.FunSuite:
     assertEquals(rule(OnMissingData.Resolve).downField("noDataState").as[String], Right("OK"))
     assertEquals(rule(OnMissingData.Resolve).downField("missingSeriesEvalsToResolve").as[Long], Right(1L))
     assertEquals(renderer.rules(Alert.Ratio.unsafeFrom("r", "x", byHandler.signal, 5.minutes, critical = Percent(5), groupBy = byHandler.groupBy)).size, 1)
+
+  test("level: statistic over the window, gated on series with a value; thresholds carry the unit"):
+    object Backlog extends oac4s.GaugeDef[Double]("billing.backlog", oac4s.ValueKind.DoubleKind.withUnit("s")):
+      val handler = label[Handler]("handler")
+    val a = Alert.Level.unsafeFrom(
+      "backlog", "backlog too old", Signal.maxOverTime(Backlog)(Filter.All()), 5.minutes,
+      critical = 60.0, groupBy = List(Backlog.handler), onMissingData = OnMissingData.NotifyNoData
+    )
+    val b = "billing_backlog_seconds"
+    val present = s"count by (handler) (last_over_time($b[5m])) > 0"
+    assertEquals(PromQLSignal.query(a), s"max by (handler) (max_over_time($b[5m])) and on(handler) ($present)")
+    val rules = renderer.rules(a).map(r => json(r.toJSON).hcursor)
+    assertEquals(rules.head.downField("annotations").downField("threshold").as[String], Right("60.0 s"))
+    assertEquals(
+      rules(1).downField("data").downN(0).downField("model").downField("expr").as[String].map(_.endsWith(s"unless on(handler) ($present)")),
+      Right(true)
+    )

@@ -140,8 +140,8 @@ final class LabelValue[M] private[oac4s] (val key: String, val value: String):
   override def toString: String  = s"LabelValue($key,$value)"
 
 /** A pure, backend-independent description of a metric: its name, value kind, unit and closed-set labels. The same
-  * definition is used to create the runtime instrument and to declare alerts on it. See [[CounterDef]] and
-  * [[HistogramDef]].
+  * definition is used to create the runtime instrument and to declare alerts on it. See [[CounterDef]],
+  * [[HistogramDef]], [[GaugeDef]] and [[UpDownCounterDef]].
   */
 sealed abstract class MetricDef[A](
     val name: String,
@@ -183,6 +183,26 @@ sealed abstract class MetricDef[A](
   /** The unit the metric is exported with: the explicit [[unit]] if set, otherwise the one carried by [[kind]]. */
   final def effectiveUnit: Option[String] = unit.orElse(kind.unit)
 
+/** A metric whose data are events: counter increments or histogram observations. Signals that count events
+  * (`Signal.count`, `Signal.ratio`) take one of these.
+  */
+sealed abstract class EventDef[A](
+    name: String,
+    kind: ValueKind[A],
+    description: Option[String],
+    unit: Option[String]
+) extends MetricDef[A](name, kind, description, unit)
+
+/** A metric with a value at every instant: a [[GaugeDef]] or an [[UpDownCounterDef]]. Queried by its value within a
+  * window (last, average, min, max) rather than by events.
+  */
+sealed abstract class LevelDef[A](
+    name: String,
+    kind: ValueKind[A],
+    description: Option[String],
+    unit: Option[String]
+) extends MetricDef[A](name, kind, description, unit)
+
 /** A monotonic counter. Created at runtime via [[CounterAlgebra.counter]].
   *
   * {{{
@@ -196,8 +216,40 @@ abstract class CounterDef[A](
     kind: ValueKind[A],
     description: Option[String] = None,
     unit: Option[String] = None
-) extends MetricDef[A](name, kind, description, unit):
+) extends EventDef[A](name, kind, description, unit):
   override def toString: String = s"CounterDef($name)"
+
+/** A gauge: the last recorded value of each label set, e.g. a temperature or a queue length sampled from elsewhere.
+  * Created at runtime via [[GaugeAlgebra.gauge]].
+  *
+  * {{{
+  * object QueueDepth extends GaugeDef[Long]("queue.depth", ValueKind.LongKind):
+  *   val queue = label[Queue]("queue")
+  * }}}
+  */
+abstract class GaugeDef[A](
+    name: String,
+    kind: ValueKind[A],
+    description: Option[String] = None,
+    unit: Option[String] = None
+) extends LevelDef[A](name, kind, description, unit):
+  override def toString: String = s"GaugeDef($name)"
+
+/** A counter that can go down: its value is the sum of everything added, e.g. open connections or queued items.
+  * Created at runtime via [[UpDownCounterAlgebra.upDownCounter]].
+  *
+  * {{{
+  * object ActiveRequests extends UpDownCounterDef[Long]("http.server.active_requests", ValueKind.LongKind):
+  *   val route = label[Route]("route")
+  * }}}
+  */
+abstract class UpDownCounterDef[A](
+    name: String,
+    kind: ValueKind[A],
+    description: Option[String] = None,
+    unit: Option[String] = None
+) extends LevelDef[A](name, kind, description, unit):
+  override def toString: String = s"UpDownCounterDef($name)"
 
 /** Histogram bucket boundaries with the [[ValueKind]] they are recorded with. Given in the metric's own type and
   * converted with the kind, so `Milliseconds(50)` works for a histogram recorded in seconds. Only created via
@@ -236,7 +288,7 @@ abstract class HistogramDef[A](
     val buckets: Buckets[A],
     description: Option[String] = None,
     unit: Option[String] = None
-) extends MetricDef[A](name, buckets.kind, description, unit):
+) extends EventDef[A](name, buckets.kind, description, unit):
   /** Upper bounds of the finite buckets, in the recorded unit. An implicit `+Inf` bucket follows the last one. */
   final def bounds: Vector[Double] = buckets.bounds
 

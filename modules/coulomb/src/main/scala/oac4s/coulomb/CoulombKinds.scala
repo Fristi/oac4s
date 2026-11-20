@@ -31,7 +31,7 @@ given acceptsDouble[VF, UF, UT](using
 ): Accepts[Quantity[Double, UT], Quantity[VF, UF]] =
   q => (v(q.value) * c.value).withUnit[UT]
 
-/** A `Long` counter in `UT` accepts any quantity convertible to it, rounded to the nearest whole `UT`. `Long`
+/** A `Long` counter in `UT` accepts any quantity convertible to it, rounded to the nearest whole `UT` (halves away from zero). `Long`
   * quantities scaled by a whole factor (bytes to bytes, kilobytes to bytes) are converted exactly.
   */
 given acceptsLong[VF, UF, UT](using
@@ -41,5 +41,8 @@ given acceptsLong[VF, UF, UT](using
   q =>
     val n = q.value match
       case l: Long if c.value.isWhole => l * c.value.toLong
-      case other                      => math.round(v(other) * c.value)
+      case other                      => roundHalfAway(v(other) * c.value)
     n.withUnit[UT]
+
+// Symmetric, unlike `math.round`: adding `x` and then `-x` to an up-down counter nets to zero.
+private def roundHalfAway(x: Double): Long = if x < 0 then -math.round(-x) else math.round(x)

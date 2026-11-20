@@ -5,8 +5,8 @@ applied to Grafana over its HTTP API.
 
 | Module                | What                                                                                       |
 |-----------------------|--------------------------------------------------------------------------------------------|
-| `exampleMetrics`      | `HttpRequestDuration` (histogram, s), `GeneratorPower` (histogram, kW), `UnprocessedMails` (counter) |
-| `exampleServer`       | `GET /generator` records a random power reading, `GET /mails` adds unprocessed mails; both are timed into `HttpRequestDuration` |
+| `exampleMetrics`      | `HttpRequestDuration` (histogram, s), `GeneratorPower` (histogram, kW), `GeneratorTemperature` (gauge, Cel), `UnprocessedMails` (up-down counter) |
+| `exampleServer`       | `GET /generator` records a random power reading and temperature, `GET /mails` adds unprocessed mails, `GET /mails/process` processes some; all are timed into `HttpRequestDuration` |
 | `exampleMonitoring`   | `ExampleAlerts`, `ExampleDashboard`; `sbt grafanaGenerate` renders them into `grafana/generated/` |
 
 ## Run
@@ -15,11 +15,12 @@ applied to Grafana over its HTTP API.
 cd example && docker compose up -d && cd ..   # Grafana on :3000, OTLP on :4318
 sbt grafanaApply                              # folder, dashboard, rule group into Grafana
 sbt exampleServer/run                         # http://localhost:8080
-while true; do curl -s localhost:8080/generator; curl -s localhost:8080/mails; echo; sleep 0.2; done
+while true; do curl -s localhost:8080/generator; curl -s localhost:8080/mails; curl -s localhost:8080/mails/process; echo; sleep 0.2; done
 ```
 
-Open http://localhost:3000, folder *oac4s example*. At this rate the latency and generator power warnings and the
-unprocessed mails alert fire after a minute or two.
+Open http://localhost:3000, folder *oac4s example*. At this rate the latency, generator power and temperature warnings and
+the unprocessed mails alerts fire after a minute or two. Add `curl -s localhost:8080/mails/process;` to the loop and
+the mail backlog stops growing.
 
 ## Workflow
 

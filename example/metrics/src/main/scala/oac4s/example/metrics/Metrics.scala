@@ -1,14 +1,16 @@
 package oac4s.example.metrics
 
 import _root_.squants.energy.{Kilowatts, Power}
+import _root_.squants.thermal.{Celsius, Temperature}
 import _root_.squants.time.{Milliseconds, Seconds, Time}
-import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, StringValued, ValueKind}
+import oac4s.{Buckets, GaugeDef, HistogramDef, LabelCodec, StringValued, UpDownCounterDef, ValueKind}
 import oac4s.squants.SquantsKinds
 
 /** The example server's endpoints. */
 enum Route(val labelValue: String) extends StringValued derives LabelCodec:
   case Generator extends Route("/generator")
   case Mails     extends Route("/mails")
+  case Process   extends Route("/mails/process")
 
 enum Status(val labelValue: String) extends StringValued derives LabelCodec:
   case Ok    extends Status("ok")
@@ -41,7 +43,12 @@ object GeneratorPower
     ):
   val generator = label[Generator]("generator")
 
-/** Mails received but not yet processed. */
+/** Temperature of a generator, recorded in degrees Celsius. */
+object GeneratorTemperature
+    extends GaugeDef[Temperature]("generator.temperature", SquantsKinds.double(Celsius, "Cel"), Some("Temperature of a generator")):
+  val generator = label[Generator]("generator")
+
+/** Mails received but not yet processed: up when mails arrive, down when they are processed. */
 object UnprocessedMails
-    extends CounterDef[Long]("mail.unprocessed", ValueKind.LongKind, Some("Mails received but not yet processed")):
+    extends UpDownCounterDef[Long]("mail.unprocessed", ValueKind.LongKind, Some("Mails received but not yet processed")):
   val mailbox = label[Mailbox]("mailbox")

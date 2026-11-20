@@ -76,23 +76,37 @@ object PromQLSignal:
         s"histogram_quantile(1, ${PromQL.buckets(h, f, shape)})"
       case Signal.Mean(h, f) =>
         s"(${PromQL.aggregate(s"${PrometheusNaming.histogramName(h)}_sum", f, shape)} / ${events(h, f, shape)})"
+      case Signal.Last(m, f)        => PromQL.overTime(PrometheusNaming.levelName(m), f, shape, "last_over_time", "sum")
+      case Signal.AvgOverTime(m, f) => PromQL.overTime(PrometheusNaming.levelName(m), f, shape, "avg_over_time", "sum")
+      case Signal.MaxOverTime(m, f) => PromQL.overTime(PrometheusNaming.levelName(m), f, shape, "max_over_time", "max")
+      case Signal.MinOverTime(m, f) => PromQL.overTime(PrometheusNaming.levelName(m), f, shape, "min_over_time", "min")
 
   /** Number of events of the signal's metric matching `f`, aggregated like the signal. */
-  def events(metric: oac4s.MetricDef[?], f: oac4s.filter.Filter[?], shape: Shape): String =
+  def events(metric: oac4s.EventDef[?], f: oac4s.filter.Filter[?], shape: Shape): String =
     PromQL.aggregate(PrometheusNaming.eventsName(metric), f, shape)
 
-  /** Groups where every leaf of `s` has base events passing `cutoff` (e.g. `> 0`), each in its own (shifted)
-    * window. Valued with the first leaf's events.
+  /** Groups where every leaf of `s` has base data in its own (shifted) window: events passing `cutoff` (e.g. `> 0`)
+    * for counters and histograms, any value for gauges and up-down counters. Valued with the first leaf's base data.
     */
   def present(s: Signal, shape: Shape, cutoff: String): String =
     val bases = s.bases.foldLeft(List.empty[Signal.Base]) { (acc, b) =>
       if acc.exists(a => (a.metric eq b.metric) && a.filter == b.filter && a.shift == b.shift) then acc else acc :+ b
     }
-    def one(b: Signal.Base) = s"${events(b.metric, b.filter, shape.copy(offset = shape.offset + b.shift))} $cutoff"
+    def one(b: Signal.Base) = baseData(b, shape, cutoff)
     bases match
       case Nil      => expectedGroups(shape.expected) // every leaf defaults to zero: every group has data
       case b :: Nil => one(b)
       case bs       => bs.map(b => s"(${one(b)})").mkString(s" and on(${shape.by.mkString(", ")}) ")
+
+  /** Groups where `b` has base data: its events passing `cutoff`, or for a level metric the number of series with a
+    * value in the window, above zero. `cutoff` (e.g. `minEvents`) only applies to events.
+    */
+  def baseData(b: Signal.Base, shape: Shape, cutoff: String): String =
+    val shifted = shape.copy(offset = shape.offset + b.shift)
+    b.metric match
+      case e: oac4s.EventDef[?] => s"${events(e, b.filter, shifted)} $cutoff"
+      case l: oac4s.LevelDef[?] =>
+        s"${PromQL.overTime(PrometheusNaming.levelName(l), b.filter, shifted, "last_over_time", "count")} > 0"
 
   /** Number of observations of `h` matching `f` above the bucket bound `bound`: all of them minus the `le` bucket.
     * Above zero exactly when the max is above `bound`.

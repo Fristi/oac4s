@@ -3,11 +3,11 @@ package oac4s.catseffect
 import cats.effect.{IO, Ref}
 import munit.CatsEffectSuite
 import oac4s.context.*
-import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, LabelKey, ValueKind}
+import oac4s.{Buckets, CounterDef, GaugeDef, HistogramDef, LabelCodec, LabelKey, UpDownCounterDef, ValueKind}
 import oac4s.alerts.*
 import oac4s.filter.*
 import oac4s.alerts.testkit.{MetricRecorder, TestAlertRuntime, TestCounterAlgebra}
-import oac4s.otel4s.{Otel4sCounterAlgebra, Otel4sHistogramAlgebra}
+import oac4s.otel4s.{Otel4sCounterAlgebra, Otel4sGaugeAlgebra, Otel4sHistogramAlgebra, Otel4sUpDownCounterAlgebra}
 import org.typelevel.otel4s.oteljava.testkit.metrics.MetricsTestkit
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
@@ -29,6 +29,12 @@ object Latency extends HistogramDef[Double]("latency", Buckets.unsafeFrom(ValueK
   val route  = label[Route]("route")
   val tenant = label(TenantKey)
 
+object Depth extends GaugeDef[Double]("depth", ValueKind.DoubleKind):
+  val tenant = label(TenantKey)
+
+object InFlight extends UpDownCounterDef[Long]("in_flight", ValueKind.LongKind):
+  val tenant = label(TenantKey)
+
 class IOLocalLabelScopeSuite extends CatsEffectSuite:
   type Recorded = Vector[(String, Map[String, String])]
 
@@ -38,6 +44,7 @@ class IOLocalLabelScopeSuite extends CatsEffectSuite:
         def now: IO[FiniteDuration] = IO.pure(Duration.Zero)
         def record(metric: String, labels: Map[String, String], delta: Double): IO[Unit] =
           ref.update(_ :+ (metric -> labels))
+        def set(metric: String, labels: Map[String, String], value: Double): IO[Unit] = record(metric, labels, value)
       (rec, ref.get)
     }
 
@@ -145,4 +152,23 @@ class IOLocalLabelScopeSuite extends CatsEffectSuite:
           pt.getAttributes.asMap.asScala.map((k, v) => k.getKey -> v.toString).toMap,
           Map("route" -> "Checkout", "tenant" -> "Globex")
         )
+    }
+
+  test("otel4s gauges and up-down counters with a scope export the scoped labels"):
+    MetricsTestkit.inMemory[IO]().use { kit =>
+      for
+        meter  <- kit.meterProvider.get("test")
+        scope  <- IOLocalLabelScope.create
+        gal     = Otel4sGaugeAlgebra[IO](meter).withScope(scope)
+        ual     = Otel4sUpDownCounterAlgebra[IO](meter).withScope(scope)
+        g      <- gal.unsafeGauge(Depth)
+        u      <- ual.unsafeUpDownCounter(InFlight)
+        _      <- scope.scoped(TenantKey := Tenant.Acme)(gal.record(g, 4.0) *> ual.inc(u) *> ual.inc(u) *> ual.dec(u))
+        points <- kit.collectMetrics
+      yield
+        def attrs(a: io.opentelemetry.api.common.Attributes) = a.asMap.asScala.map((k, v) => k.getKey -> v.toString).toMap
+        val gp = points.find(_.getName == "depth").get.getDoubleGaugeData.getPoints.asScala.head
+        val up = points.find(_.getName == "in_flight").get.getLongSumData.getPoints.asScala.head
+        assertEquals((gp.getValue, attrs(gp.getAttributes)), (4.0, Map("tenant" -> "Acme")))
+        assertEquals((up.getValue, attrs(up.getAttributes)), (1L, Map("tenant" -> "Acme")))
     }

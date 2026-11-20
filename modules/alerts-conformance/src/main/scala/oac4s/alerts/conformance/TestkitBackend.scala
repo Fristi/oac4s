@@ -2,7 +2,9 @@ package oac4s.alerts.conformance
 
 import cats.effect.{IO, Resource}
 import oac4s.alerts.Signal
-import oac4s.alerts.testkit.{AlertState, TestAlertRuntime, TestCounterAlgebra, TestHistogramAlgebra}
+import oac4s.alerts.testkit.{
+  AlertState, TestAlertRuntime, TestCounterAlgebra, TestGaugeAlgebra, TestHistogramAlgebra, TestUpDownCounterAlgebra
+}
 import scala.concurrent.duration.*
 
 /** The reference backend: the in-memory testkit on a manual clock, evaluating every [[Scenario.Interval]]. */
@@ -12,6 +14,8 @@ object TestkitBackend extends AlertBackend:
       new Session:
         val counters   = TestCounterAlgebra[IO](rt.recorder)
         val histograms = TestHistogramAlgebra[IO](rt.recorder)
+        val gauges     = TestGaugeAlgebra[IO](rt.recorder)
+        val upDownCounters = TestUpDownCounterAlgebra[IO](rt.recorder)
         def flush: IO[Unit]                      = IO.unit
         def advance(d: FiniteDuration): IO[Unit] = rt.advance(d)
         def observe: IO[Set[Instance]] =

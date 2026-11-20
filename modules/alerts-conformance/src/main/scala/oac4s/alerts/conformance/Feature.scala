@@ -37,3 +37,13 @@ enum Feature:
   case HistogramSum
   /** An alert on a composite signal ([[oac4s.alerts.Alert.Expr]]). */
   case ExprAlert
+  /** Gauges: the last recorded value. */
+  case Gauge
+  /** Up-down counters: the sum of positive and negative amounts. */
+  case UpDownCounter
+  /** The average value of a gauge or up-down counter within the window. */
+  case LevelAvg
+  /** The largest or smallest value of a gauge or up-down counter within the window. */
+  case LevelExtrema
+  /** A composite mixing event (count) and level (gauge) leaves. */
+  case MixedTimeAggregation

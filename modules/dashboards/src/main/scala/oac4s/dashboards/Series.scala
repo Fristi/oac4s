@@ -1,6 +1,6 @@
 package oac4s.dashboards
 
-import oac4s.{Label, LabelKey, MetricDef}
+import oac4s.{EventDef, Label, LabelKey, MetricDef}
 import oac4s.filter.Filter
 import oac4s.signal.Signal
 import scala.concurrent.duration.FiniteDuration
@@ -89,6 +89,7 @@ final case class Series private (
     case _: Signal.Fraction                   => ValueUnit.Fraction
     case m: Signal.Measure[?]                 => ValueUnit.Measured(m.metric.effectiveUnit)
     case s: Signal.Sum[?, ?]                  => ValueUnit.Measured(s.metric.effectiveUnit)
+    case l: Signal.Level[?]                   => ValueUnit.Measured(l.metric.effectiveUnit)
     case Signal.Per(_, u) if u.toSeconds == 1 => ValueUnit.PerSecond
     case _                                    => ValueUnit.Number
 
@@ -99,8 +100,8 @@ object Series:
   def of(signal: Signal.Leaf)(by: Label[signal.Metric, ?]*): Series =
     // Fractions and measures don't depend on the time unit, so they use the conventional `rate`.
     val perSecond = signal match
-      case _: Signal.Count[?] | _: Signal.Sum[?, ?] => false
-      case _                                       => true
+      case _: Signal.Count[?] | _: Signal.Sum[?, ?] | _: Signal.Level[?] => false
+      case _                                                            => true
     new Series(signal, by.toList, None, Window.Auto, perSecond)
 
   /** A composite `signal` over time (see [[Signal]]), one line per combination of `by`: labels of its metric, or
@@ -111,9 +112,9 @@ object Series:
     new Series(signal, by.toList, None, Window.Auto, perSecond = false)
 
   /** Events of `metric` matching `filter` per second: counter increments, or histogram observations. */
-  def rate(metric: MetricDef[?])(filter: Filter[metric.type], by: Label[metric.type, ?]*): Series =
+  def rate(metric: EventDef[?])(filter: Filter[metric.type], by: Label[metric.type, ?]*): Series =
     new Series(Signal.count(metric)(filter), by.toList, None, Window.Auto, perSecond = true)
 
   /** Events of `metric` matching `filter` per point's window. */
-  def count(metric: MetricDef[?])(filter: Filter[metric.type], by: Label[metric.type, ?]*): Series =
+  def count(metric: EventDef[?])(filter: Filter[metric.type], by: Label[metric.type, ?]*): Series =
     new Series(Signal.count(metric)(filter), by.toList, None, Window.Auto, perSecond = false)

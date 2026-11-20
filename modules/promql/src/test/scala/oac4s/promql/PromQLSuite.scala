@@ -64,3 +64,13 @@ class PromQLSuite extends munit.FunSuite:
       """sum(increase(http_server_duration_seconds_bucket{le="1"}[5m]))"""
     )
     assertEquals(PromQL.sumIncrease(Latency, Filter.All(), 5.minutes), "sum(increase(http_server_duration_seconds_sum[5m]))")
+
+  test("gauges and up-down counters get no _total; dimensionless gauges get _ratio"):
+    object Temp extends oac4s.GaugeDef[Double]("engine.temp", ValueKind.DoubleKind.withUnit("Cel"))
+    assertEquals(PrometheusNaming.gaugeName(Temp), "engine_temp_celsius")
+    object Util extends oac4s.GaugeDef[Double]("cpu.utilization", ValueKind.DoubleKind, unit = Some("1"))
+    assertEquals(PrometheusNaming.gaugeName(Util), "cpu_utilization_ratio")
+    object Queued extends oac4s.UpDownCounterDef[Long]("queue.items", ValueKind.LongKind, unit = Some("1"))
+    assertEquals(PrometheusNaming.upDownCounterName(Queued), "queue_items")
+    object Mem extends oac4s.UpDownCounterDef[Long]("mem.used", ValueKind.LongKind.withUnit("By"))
+    assertEquals(PrometheusNaming.levelName(Mem), "mem_used_bytes")

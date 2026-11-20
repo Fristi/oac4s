@@ -2,7 +2,10 @@ package oac4s.alerts.conformance
 
 import cats.effect.IO
 import cats.syntax.all.*
-import oac4s.{Accepts, CounterAlgebra, CounterDef, HistogramAlgebra, HistogramDef, Label, LabelValue}
+import oac4s.{
+  Accepts, CounterAlgebra, CounterDef, GaugeAlgebra, GaugeDef, HistogramAlgebra, HistogramDef, LabelValue, UpDownCounterAlgebra,
+  UpDownCounterDef
+}
 import oac4s.alerts.{Alert, Severity, Signal}
 import scala.concurrent.duration.*
 
@@ -47,12 +50,20 @@ enum Tolerance:
 trait Emitter:
   val counters: CounterAlgebra[IO]
   val histograms: HistogramAlgebra[IO]
+  val gauges: GaugeAlgebra[IO]
+  val upDownCounters: UpDownCounterAlgebra[IO]
 
   final def add[A, B](d: CounterDef[A])(value: B, labels: LabelValue[d.type]*)(using Accepts[A, B]): IO[Unit] =
     Emitter.orFail(counters.counter(d)).flatMap(c => counters.add(c, value, labels*))
 
   final def record[A, B](d: HistogramDef[A])(values: Seq[B], labels: LabelValue[d.type]*)(using Accepts[A, B]): IO[Unit] =
     Emitter.orFail(histograms.histogram(d)).flatMap(h => values.traverse_(v => histograms.record(h, v, labels*)))
+
+  final def setGauge[A, B](d: GaugeDef[A])(value: B, labels: LabelValue[d.type]*)(using Accepts[A, B]): IO[Unit] =
+    Emitter.orFail(gauges.gauge(d)).flatMap(g => gauges.record(g, value, labels*))
+
+  final def addUpDown[A, B](d: UpDownCounterDef[A])(delta: B, labels: LabelValue[d.type]*)(using Accepts[A, B]): IO[Unit] =
+    Emitter.orFail(upDownCounters.upDownCounter(d)).flatMap(u => upDownCounters.add(u, delta, labels*))
 
 object Emitter:
   /** Fails with `IllegalArgumentException` when the definition is invalid. */
@@ -78,7 +89,7 @@ enum Step:
   /** The value of `signal` over `window` is `expected` (`None`: the signal has no value). */
   case ExpectValue(signal: Signal, window: FiniteDuration, expected: Option[Double], tolerance: Tolerance)
 
-  /** The value of `signal` over `window` for every group of `by` where every leaf has base events is `expected`. */
+  /** The value of `signal` over `window` for every group of `by` where every leaf has base data is `expected`. */
   case ExpectValues(signal: Signal, window: FiniteDuration, by: List[Signal.GroupBy], expected: Map[Map[String, String], Double], tolerance: Tolerance)
 
 object Step:
@@ -102,10 +113,17 @@ object Step:
   *     window) before the events that matter, since Prometheus' `increase()` needs a previous sample;
   *   - nothing is asserted while a histogram baseline is in the window: Prometheus never counts it (it is the first
   *     sample of its series), the testkit does;
+  *   - gauges and up-down counters get a baseline value (`setGauge`, `addUpDown(0)`) before the window under test,
+  *     so their series cover it;
+  *   - a gauge value holds for at least one [[Scenario.Interval]] before it changes: OpenTelemetry exports only the
+  *     last value per collection, the testkit sees every record;
+  *   - `avgOverTime` is asserted with a relative tolerance, or over a window holding one value: Prometheus weights
+  *     by sample, the testkit by time;
   *   - steps are multiples of the evaluation interval ([[Scenario.Interval]]);
   *   - values stay clear of thresholds: Prometheus extrapolates `increase()`, so a count of 5 can read as 5.4.
   *
-  * The contract the scenarios encode: a group is missing when it has no events in the window.
+  * The contract the scenarios encode: a group is missing when it has no events in the window, or for gauges and
+  * up-down counters, before their first record (they never go missing again).
   */
 final case class Scenario(
     id: String,

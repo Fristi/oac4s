@@ -14,10 +14,7 @@ final class Otel4sHistogramAlgebra[F[_]: Functor](meter: Meter[F]) extends Histo
   type Histogram[M, A]   = Otel4sHistogram[F, M, A]
   type HistogramValue[A] = MeasurementValue[A]
 
-  protected val HistogramValues: Primitives[MeasurementValue] = new:
-    def long: MeasurementValue[Long]     = MeasurementValue[Long]
-    def double: MeasurementValue[Double] = MeasurementValue[Double]
-    def contramap[A, B](fa: MeasurementValue[A])(f: B => A): MeasurementValue[B] = fa.contramap(f)
+  protected val HistogramValues: Primitives[MeasurementValue] = MeasurementValues
 
   protected def createHistogram[A](definition: HistogramDef[A]): F[Histogram[definition.type, A]] =
     given MeasurementValue[A] = definition.kind.select(HistogramValues)
