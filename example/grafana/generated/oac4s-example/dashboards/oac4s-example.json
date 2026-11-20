@@ -224,19 +224,16 @@
     "options" : {
       "calculate" : false,
       "color" : {
-        "mode" : "opacity",
+        "mode" : "scheme",
         "scheme" : "Oranges",
         "fill" : "dark-orange",
-        "scale" : "linear",
+        "scale" : "exponential",
         "exponent" : 0.5,
         "steps" : 64,
-        "reverse" : false,
-        "min" : 0.0,
-        "max" : 0.0
+        "reverse" : false
       },
       "filterValues" : {
-        "le" : 0.0,
-        "ge" : 0.0
+        "le" : 1.0E-9
       },
       "rowsFrame" : {
         "layout" : "le"
@@ -429,19 +426,16 @@
     "options" : {
       "calculate" : false,
       "color" : {
-        "mode" : "opacity",
+        "mode" : "scheme",
         "scheme" : "Oranges",
         "fill" : "dark-orange",
-        "scale" : "linear",
+        "scale" : "exponential",
         "exponent" : 0.5,
         "steps" : 64,
-        "reverse" : false,
-        "min" : 0.0,
-        "max" : 0.0
+        "reverse" : false
       },
       "filterValues" : {
-        "le" : 0.0,
-        "ge" : 0.0
+        "le" : 1.0E-9
       },
       "rowsFrame" : {
         "layout" : "le"

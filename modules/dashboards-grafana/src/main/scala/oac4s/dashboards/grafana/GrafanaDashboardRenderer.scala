@@ -3,7 +3,7 @@ package oac4s.dashboards.grafana
 import com.grafana.foundation.cog.Builder
 import com.grafana.foundation.common.{BigValueGraphMode, GraphThresholdsStyleConfigBuilder, GraphThresholdsStyleMode, HeatmapCellLayout, ReduceDataOptionsBuilder}
 import com.grafana.foundation.dashboard.{CustomVariableBuilder, DashboardBuilder, DashboardDashboardTimeBuilder, GridPos, Panel, RowBuilder, StringOrArrayOfString, StringOrMap, ThresholdsConfigBuilder, ThresholdsMode, VariableOption, Dashboard as GDashboard, Threshold as GThreshold}
-import com.grafana.foundation.heatmap.{HeatmapPanelBuilder, RowsHeatmapOptionsBuilder, YAxisConfigBuilder}
+import com.grafana.foundation.heatmap.{FilterValueRangeBuilder, HeatmapColorMode, HeatmapColorOptionsBuilder, HeatmapColorScale, HeatmapPanelBuilder, RowsHeatmapOptionsBuilder, YAxisConfigBuilder}
 import com.grafana.foundation.stat.StatPanelBuilder
 import com.grafana.foundation.text.{TextMode, TextPanelBuilder}
 import com.grafana.foundation.timeseries.TimeseriesPanelBuilder
@@ -107,6 +107,19 @@ final class GrafanaDashboardRenderer[D <: GrafanaDatasource](datasource: D)(usin
           .gridPos(pos)
           .datasource(datasource.ref)
           .calculate(false)
+          // The SDK defaults `filterValues` to `{le: 0, ge: 0}` (hides every cell) and color `min`/`max` to 0,
+          // so set Grafana's own defaults explicitly.
+          .filterValues(FilterValueRangeBuilder().le(1e-9f))
+          .color(
+            HeatmapColorOptionsBuilder()
+              .mode(HeatmapColorMode.SCHEME)
+              .scheme("Oranges")
+              .fill("dark-orange")
+              .scale(HeatmapColorScale.EXPONENTIAL)
+              .exponent(0.5f)
+              .steps(64L)
+              .reverse(false)
+          )
           .rowsFrame(RowsHeatmapOptionsBuilder().layout(HeatmapCellLayout.LE))
           .yAxis(YAxisConfigBuilder().unit(unit(ValueUnit.Measured(h.histogram.effectiveUnit))))
           .withTarget(query.buckets(datasource, h.histogram, h.filter, scope, refId(0)))

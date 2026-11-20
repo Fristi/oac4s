@@ -64,6 +64,10 @@ class GrafanaDashboardRendererSuite extends munit.FunSuite:
     assertEquals(h.get[String]("type"), Right("heatmap"))
     assertEquals(h.downField("targets").downN(0).get[String]("format"), Right("heatmap"))
     assert(expr(h).startsWith("sum by (le) (rate(http_duration_seconds_bucket{"), expr(h))
+    // SDK defaults (`ge: 0`, color `min`/`max: 0`) would hide every cell
+    val opts = h.downField("options")
+    assertEquals(opts.downField("filterValues").keys.map(_.toList), Some(List("le")))
+    assert(opts.downField("color").get[Double]("max").isLeft)
 
   test("layout: rows start on a new line, widgets wrap at 24 columns, collapsed rows hold their panels"):
     assertEquals(panels.map(_.hcursor.get[String]("type").toOption.get), List("row", "stat", "timeseries", "timeseries", "row"))
