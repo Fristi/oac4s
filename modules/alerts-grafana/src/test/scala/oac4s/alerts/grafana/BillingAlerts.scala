@@ -1,6 +1,6 @@
 package oac4s.alerts.grafana
 
-import oac4s.{CounterDef, HistogramDef, LabelCodec, StringValued, ValueKind}
+import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, StringValued, ValueKind}
 import oac4s.alerts.*
 import oac4s.filter.*
 import scala.concurrent.duration.*
@@ -32,8 +32,7 @@ object WebhookHandlerResult
 object WebhookHandlerDuration
     extends HistogramDef[Double](
       "billing_service.webhook_handler_duration",
-      ValueKind.DoubleKind.withUnit("s"),
-      List(0.1, 0.3, 1.0, 5.0),
+      Buckets.unsafeFrom(ValueKind.DoubleKind.withUnit("s"))(0.1, 0.3, 1.0, 5.0),
       Some("Duration of webhook handler invocations")
     ):
   val handler = label[Handler]("handler")

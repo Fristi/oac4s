@@ -125,8 +125,8 @@ class GrafanaDashboardsE2ESuite extends CatsEffectSuite:
             meter <- otel.meterProvider.get("http")
             alg    = Otel4sCounterAlgebra[IO](meter)
             hal    = Otel4sHistogramAlgebra[IO](meter)
-            ctr   <- alg.counter(Requests)
-            h     <- hal.histogram(Latency)
+            ctr   <- alg.unsafeCounter(Requests)
+            h     <- hal.unsafeHistogram(Latency)
             // Baseline so rate() has two samples per series.
             _ <- List(Outcome.Ok, Outcome.Failed).traverse_(o => alg.add(ctr, 0L, (req :: (Requests.outcome := o) :: labels)*))
             _ <- hal.record(h, Milliseconds(50), lat*)

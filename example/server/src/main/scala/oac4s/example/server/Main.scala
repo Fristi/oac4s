@@ -19,6 +19,10 @@ import scala.concurrent.duration.*
   * Both are timed into [[HttpRequestDuration]].
   */
 object Main extends IOApp.Simple:
+  /** Stops the app with the validation error of an invalid metric definition. */
+  private def orFail[A](created: Either[String, IO[A]]): IO[A] =
+    created.fold(e => IO.raiseError(IllegalArgumentException(e)), identity)
+
   def run: IO[Unit] =
     OtelJava.autoConfigured[IO]().use { otel =>
       for
@@ -26,9 +30,9 @@ object Main extends IOApp.Simple:
         random   <- Random.scalaUtilRandom[IO]
         counters  = Otel4sCounterAlgebra[IO](meter)
         hists     = Otel4sHistogramAlgebra[IO](meter)
-        latency  <- hists.histogram(HttpRequestDuration)
-        power    <- hists.histogram(GeneratorPower)
-        mails    <- counters.counter(UnprocessedMails)
+        latency  <- orFail(hists.histogram(HttpRequestDuration))
+        power    <- orFail(hists.histogram(GeneratorPower))
+        mails    <- orFail(counters.counter(UnprocessedMails))
 
         // Times `handle` into the latency histogram; failures become a 500 with status `error`.
         timed = (route: Route) => (handle: IO[Response[IO]]) =>

@@ -1,7 +1,7 @@
 package oac4s.alerts.conformance.scenarios
 
 import cats.syntax.all.*
-import oac4s.{CounterDef, HistogramDef, LabelCodec, ValueKind}
+import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, ValueKind}
 import oac4s.alerts.*
 import oac4s.alerts.conformance.{Feature, Instance, Scenario}
 import oac4s.alerts.conformance.Step.*
@@ -21,7 +21,7 @@ object BillingScenario:
     val errorClass = label[ErrorClass]("error_class")
 
   object Durations
-      extends HistogramDef[Double](Scenario.metricPrefix(Id) + "webhook_handler_duration", ValueKind.DoubleKind.withUnit("s"), List(0.1, 0.3, 1.0, 5.0)):
+      extends HistogramDef[Double](Scenario.metricPrefix(Id) + "webhook_handler_duration", Buckets.unsafeFrom(ValueKind.DoubleKind.withUnit("s"))(0.1, 0.3, 1.0, 5.0)):
     val handler = label[Handler]("handler")
 
   private val W = 1.minute

@@ -59,7 +59,9 @@ object MissingDataScenarios:
         e.add(calls)(10L, l(Handler.Refund, Result.Ok)*)),
       Expect(firing, 10.seconds),
       Hold(firing, 20.seconds),
-      emit(_.add(calls)(10L, l(Handler.Refund, Result.Ok)*)), // t=40: Refund keeps reporting until t=100
+      // t=40: Refund keeps reporting until t=100. Enough to put `single` clearly below 50% (30 / 80), so
+      // Prometheus' extrapolation can't flap it around the threshold.
+      emit(_.add(calls)(30L, l(Handler.Refund, Result.Ok)*)),
       Expect(s2, 40.seconds),
       Hold(s2, 20.seconds),
       Expect(s3, 30.seconds),

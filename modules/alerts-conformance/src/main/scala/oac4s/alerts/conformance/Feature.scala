@@ -21,3 +21,19 @@ enum Feature:
   case Max
   case GroupBy
   case OnMissing(option: OnMissingData)
+  /** `+ - * /` between signals and constants. */
+  case Arithmetic
+  /** Composites over several metrics, matched on shared label keys. */
+  case CrossMetric
+  /** `abs`, `log2`, `log10`, `clamp_min`, `clamp_max`. */
+  case ScalarFn
+  /** `orZero`: a default of zero where a leaf has no value. */
+  case OrZero
+  /** Events per time unit. */
+  case PerUnit
+  /** A signal as it was some time ago. */
+  case TimeShift
+  /** The sum of a histogram's observations. */
+  case HistogramSum
+  /** An alert on a composite signal ([[oac4s.alerts.Alert.Expr]]). */
+  case ExprAlert

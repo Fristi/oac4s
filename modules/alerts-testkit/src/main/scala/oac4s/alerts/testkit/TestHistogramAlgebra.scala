@@ -18,7 +18,7 @@ final class TestHistogramAlgebra[F[_]: MonadThrow](recorder: MetricRecorder[F]) 
   // Unused: values are converted with `ValueKind.toDouble`.
   protected val HistogramValues: Primitives[[A] =>> Unit] = TestValues.none
 
-  def histogram[A](definition: HistogramDef[A]): F[Histogram[definition.type, A]] =
+  protected def createHistogram[A](definition: HistogramDef[A]): F[Histogram[definition.type, A]] =
     TestHistogram[definition.type, A](definition).pure[F]
 
   protected def recordValue[M, A](histogram: Histogram[M, A], value: A, labels: LabelValue[M]*): F[Unit] =

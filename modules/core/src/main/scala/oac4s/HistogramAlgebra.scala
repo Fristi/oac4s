@@ -12,8 +12,18 @@ trait HistogramAlgebra[F[_]]:
 
   protected def HistogramValues: Primitives[HistogramValue]
 
-  /** Creates the runtime instrument for a pure [[HistogramDef]], with its explicit bucket boundaries. */
-  def histogram[A](definition: HistogramDef[A]): F[Histogram[definition.type, A]]
+  /** Creates the runtime instrument for a pure [[HistogramDef]], with its explicit bucket boundaries, or `Left` if
+    * the definition is invalid (see [[MetricDef.validate]]). Validation is pure, so it happens before running `F`.
+    */
+  final def histogram[A](definition: HistogramDef[A]): Either[String, F[Histogram[definition.type, A]]] =
+    definition.validate.map(_ => createHistogram(definition))
+
+  /** Like [[histogram]], but throws `IllegalArgumentException` on an invalid definition. */
+  final def unsafeHistogram[A](definition: HistogramDef[A]): F[Histogram[definition.type, A]] =
+    histogram(definition).fold(e => throw IllegalArgumentException(e), identity)
+
+  /** Backend hook behind [[histogram]]: creates the instrument for an already validated definition. */
+  protected def createHistogram[A](definition: HistogramDef[A]): F[Histogram[definition.type, A]]
 
   /** Records one observation; only labels declared on the histogram's own definition are accepted. `value` is
     * converted to `A` first via [[Accepts]], e.g. milliseconds into a seconds histogram.

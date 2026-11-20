@@ -53,25 +53,67 @@ object DatadogQuery:
     * `zero` is off (then a window without events has no data).
     */
   def signal(s: Signal, window: FiniteDuration, keys: List[String] = Nil, zero: Boolean = true): Either[String, String] =
-    DatadogQuery.window(window).flatMap { w =>
-      val b = by(keys)
-      s match
-        case Signal.Count(m, f) =>
-          Right(if zero then s"sum($w):default_zero(${events(m, f, keys)})" else s"sum($w):${events(m, f, keys)}")
-        case Signal.Ratio(m, base, subset) =>
-          Right(s"sum($w):${events(m, base && subset, keys)} / ${events(m, base, keys)}")
-        case Signal.FractionAbove(h, f, bound) =>
-          Right(s"sum($w):count(v: v>${num(bound)}):${h.name}${scope(f)}$b.as_count() / ${events(h, f, keys)}")
-        case Signal.Quantile(h, f, q) =>
-          Percentiles.get(q).toRight(
-            s"Datadog only computes ${Percentiles.keys.toList.sorted.mkString(", ")} quantiles, got $q"
-          ).map(p => s"percentile($w):$p:${h.name}${scope(f)}$b")
-        case Signal.Max(h, f) =>
-          // Distributions keep the exact max.
-          Right(s"max($w):max:${h.name}${scope(f)}$b")
-        case Signal.Mean(h, f) =>
-          Right(s"sum($w):sum:${h.name}${scope(f)}$b.as_count() / ${events(h, f, keys)}")
-    }
+    for
+      w   <- DatadogQuery.window(window)
+      agg <- timeAggregation(s)
+      q <- s match
+        case Signal.Count(m, f) => Right(if zero then s"default_zero(${events(m, f, keys)})" else events(m, f, keys))
+        case l: Signal.Leaf     => leaf(l, keys)
+        case _                  => expr(s, window, keys)
+    yield s"$agg($w):$q"
+
+  /** The time aggregation of the monitor. A query has a single one, so every leaf must agree on it. */
+  def timeAggregation(s: Signal): Either[String, String] =
+    def of(l: Signal.Leaf) = l match
+      case _: Signal.Quantile[?, ?] => "percentile"
+      case _: Signal.Max[?, ?]      => "max"
+      case _                        => "sum"
+    s.leaves.map(of).distinct match
+      case Nil      => Right("sum")
+      case a :: Nil => Right(a)
+      case as       => Left(s"Datadog monitors have one time aggregation, but the signal mixes ${as.mkString(", ")}")
+
+  private def leaf(s: Signal.Leaf, keys: List[String]): Either[String, String] =
+    val b = by(keys)
+    s match
+      case Signal.Count(m, f) => Right(events(m, f, keys))
+      case Signal.Sum(h, f)   => Right(s"sum:${h.name}${scope(f)}$b.as_count()")
+      case Signal.Ratio(m, base, subset) =>
+        Right(s"${events(m, base && subset, keys)} / ${events(m, base, keys)}")
+      case Signal.FractionAbove(h, f, bound) =>
+        Right(s"count(v: v>${num(bound)}):${h.name}${scope(f)}$b.as_count() / ${events(h, f, keys)}")
+      case Signal.Quantile(h, f, q) =>
+        Percentiles.get(q).toRight(
+          s"Datadog only computes ${Percentiles.keys.toList.sorted.mkString(", ")} quantiles, got $q"
+        ).map(p => s"$p:${h.name}${scope(f)}$b")
+      case Signal.Max(h, f) =>
+        // Distributions keep the exact max.
+        Right(s"max:${h.name}${scope(f)}$b")
+      case Signal.Mean(h, f) =>
+        Right(s"sum:${h.name}${scope(f)}$b.as_count() / ${events(h, f, keys)}")
+
+  /** A composite: the formula over the leaves' queries. Datadog matches the queries by their `by` tags. */
+  private def expr(s: Signal, window: FiniteDuration, keys: List[String]): Either[String, String] = s match
+    case l: Signal.Leaf =>
+      // Leaves that are already formulas are parenthesised, so operators around them bind as written.
+      leaf(l, keys).map(q => if q.contains(" / ") then s"($q)" else q)
+    case Signal.Const(k) => Right(num(k))
+    case Signal.Binary(op, a, b) =>
+      for x <- expr(a, window, keys); y <- expr(b, window, keys) yield s"($x ${op.symbol} $y)"
+    case Signal.Apply(fn, a) =>
+      expr(a, window, keys).map { x =>
+        fn match
+          case Signal.Fn.Abs         => s"abs($x)"
+          case Signal.Fn.Log2        => s"log2($x)"
+          case Signal.Fn.Log10       => s"log10($x)"
+          case Signal.Fn.ClampMin(k) => s"clamp_min($x, ${num(k)})"
+          case Signal.Fn.ClampMax(k) => s"clamp_max($x, ${num(k)})"
+          case Signal.Fn.OrZero      => s"default_zero($x)"
+      }
+    case Signal.Per(c, unit) =>
+      // Summed over the window, then scaled: `as_rate()` would be summed per point instead.
+      Right(s"(${events(c.metric, c.filter, keys)} / ${num(window.toMillis.toDouble / unit.toMillis)})")
+    case Signal.Shift(a, d) => expr(a, window, keys).map(x => s"timeshift($x, -${d.toSeconds})")
 
   def comparator(c: Comparator): String = c match
     case Comparator.Above => ">"
@@ -88,7 +130,7 @@ object DatadogQuery:
     val cutoff = alert match
       case r: Alert.Ratio   => r.minEvents.map(n => (r.signal.metric, r.signal.base, n))
       case m: Alert.Measure => m.minEvents.map(n => (m.signal.metric, m.signal.filter, n))
-      case _: Alert.Count   => None
+      case _: Alert.Count | _: Alert.Expr => None
     cutoff.map((metric, filter, n) => window(alert.window).map(w => s"sum($w):${events(metric, filter, alert.groupKeys)} >= $n"))
 
   /** Datadog's `on_missing_data` for the alert. */

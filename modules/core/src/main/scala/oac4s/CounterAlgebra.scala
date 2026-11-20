@@ -9,8 +9,18 @@ trait CounterAlgebra[F[_]]:
 
   protected def CounterValues: Primitives[CounterValue]
 
-  /** Creates the runtime instrument for a pure [[CounterDef]]. */
-  def counter[A](definition: CounterDef[A]): F[Counter[definition.type, A]]
+  /** Creates the runtime instrument for a pure [[CounterDef]], or `Left` if the definition is invalid (see
+    * [[MetricDef.validate]]). Validation is pure, so it happens before (and without) running `F`.
+    */
+  final def counter[A](definition: CounterDef[A]): Either[String, F[Counter[definition.type, A]]] =
+    definition.validate.map(_ => createCounter(definition))
+
+  /** Like [[counter]], but throws `IllegalArgumentException` on an invalid definition. */
+  final def unsafeCounter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
+    counter(definition).fold(e => throw IllegalArgumentException(e), identity)
+
+  /** Backend hook behind [[counter]]: creates the instrument for an already validated definition. */
+  protected def createCounter[A](definition: CounterDef[A]): F[Counter[definition.type, A]]
 
   /** Records `value`; only labels declared on the counter's own definition, with values from their closed sets, are
     * accepted. `value` is converted to `A` first via [[Accepts]], e.g. kilobytes into a bytes counter.

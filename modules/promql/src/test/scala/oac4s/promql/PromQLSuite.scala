@@ -49,7 +49,7 @@ class PromQLSuite extends munit.FunSuite:
 
   test("histograms: classic series names, le formatting and bucket selections"):
     object Latency
-        extends oac4s.HistogramDef[Double]("http.server.duration", ValueKind.DoubleKind.withUnit("s"), List(0.3, 1.0)):
+        extends oac4s.HistogramDef[Double]("http.server.duration", oac4s.Buckets.unsafeFrom(ValueKind.DoubleKind.withUnit("s"))(0.3, 1.0)):
       val outcome = label[Outcome]("outcome")
     assertEquals(PrometheusNaming.histogramName(Latency), "http_server_duration_seconds")
     assertEquals(PrometheusNaming.eventsName(Latency), "http_server_duration_seconds_count")

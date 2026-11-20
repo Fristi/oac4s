@@ -14,10 +14,10 @@ class ProvisionerE2ESuite extends FunSuite:
 
   private val ds         = GrafanaDatasource.Prometheus("prometheus")
   private val folder     = Folder("oac4s-e2e", "oac4s e2e")
-  private val alerts     = GrafanaAlertRenderer(ds, folderUid = folder.uid, interval = 10.seconds)
+  private val alerts     = GrafanaAlertRenderer.unsafeFrom(ds, folderUid = folder.uid, interval = 10.seconds)
   private val dashboards = GrafanaDashboardRenderer(ds)
 
-  private def manifest(groups: List[String]) = Manifest(List(FolderResources(
+  private def manifest(groups: List[String]) = Manifest.unsafeFrom(List(FolderResources(
     folder,
     dashboards = List(dashboards.renderJson(HttpDashboard.dashboard)),
     ruleGroups = groups

@@ -46,8 +46,9 @@ final class ContextualCounterAlgebra[F[_], C[_, _]](
 
   protected val CounterValues: Primitives[[A] =>> Unit] = Merge.noValues
 
-  def counter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
-    mapF(underlying.counter(definition), inner => ContextualCounter(inner, _.labelsFor(definition)))
+  protected def createCounter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
+    // `counter` already validated the definition.
+    mapF(underlying.unsafeCounter(definition), inner => ContextualCounter(inner, _.labelsFor(definition)))
 
   protected def addValue[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit] =
     scope.withCurrent(ctx => underlying.add(counter.inner, value, Merge(counter.resolve(ctx), labels)*))
@@ -63,8 +64,9 @@ final class ContextualHistogramAlgebra[F[_], H[_, _]](
 
   protected val HistogramValues: Primitives[[A] =>> Unit] = Merge.noValues
 
-  def histogram[A](definition: HistogramDef[A]): F[Histogram[definition.type, A]] =
-    mapF(underlying.histogram(definition), inner => ContextualHistogram(inner, _.labelsFor(definition)))
+  protected def createHistogram[A](definition: HistogramDef[A]): F[Histogram[definition.type, A]] =
+    // `histogram` already validated the definition.
+    mapF(underlying.unsafeHistogram(definition), inner => ContextualHistogram(inner, _.labelsFor(definition)))
 
   protected def recordValue[M, A](histogram: Histogram[M, A], value: A, labels: LabelValue[M]*): F[Unit] =
     scope.withCurrent(ctx => underlying.record(histogram.inner, value, Merge(histogram.resolve(ctx), labels)*))

@@ -1,6 +1,7 @@
 package oac4s.dashboards
 
 import oac4s.MetricDef
+import oac4s.signal.Signal
 import scala.concurrent.duration.*
 
 /** Backend-neutral dashboard: rows of widgets over metric definitions, filtered by [[Variable]]s on shared label
@@ -113,11 +114,13 @@ object Dashboard:
     layout ++ scope ++ content
 
   private def seriesErrors(s: Series): List[String] =
-    val foreign = s.by.filterNot(l => s.metric.labels.exists(_ eq l)).map(l => s"${l.key} is not a label of ${s.metric.name}")
+    val names   = s.metrics.map(_.name).mkString(", ")
+    val foreign = s.by.filterNot(s.signal.groupable).map(g => s"${Signal.key(g)} is not a label of $names")
+    val leafless = Option.when(s.signal.leaves.isEmpty)("the signal needs at least one metric").toList
     val window = s.window match
       case Window.Fixed(w) if w.toMillis <= 0 => List(s"window must be at least 1ms, got $w")
       case _                                  => Nil
-    s.signal.validate ++ foreign ++ window
+    s.signal.validate ++ leafless ++ foreign ++ window
 
   private def thresholdErrors(ts: List[Threshold], unit: Option[ValueUnit]): List[String] =
     ts.collect {

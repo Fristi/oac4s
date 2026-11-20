@@ -19,12 +19,22 @@ class LabelKeySuite extends munit.FunSuite:
     assertEquals((Requests.tenant := Tenant.Acme).toPair, "tenant" -> "Acme")
 
   test("a shared key clashing with a declared label is rejected"):
-    val e = intercept[ExceptionInInitializerError | IllegalArgumentException]:
-      object Clash extends CounterDef[Long]("clash", ValueKind.LongKind):
-        val a = label[Tenant]("tenant")
-        val b = label(TenantKey)
-      Clash.labels
-    assert(e.toString.contains("duplicate label"), e.toString)
+    object Clash extends CounterDef[Long]("clash", ValueKind.LongKind):
+      val a = label[Tenant]("tenant")
+      val b = label(TenantKey)
+    assertEquals(Clash.validate, Left("clash: duplicate label 'tenant'"))
+    assertEquals(Clash.labels.map(_.key), List("tenant"))
+    assertEquals(Requests.validate, Right(()))
+
+    val alg = new CounterAlgebra[Option]:
+      type Counter[M, A]   = Unit
+      type CounterValue[A] = Unit
+      protected def CounterValues: Primitives[CounterValue] = null
+      protected def createCounter[A](definition: CounterDef[A]): Option[Unit] = Some(())
+      protected def addValue[M, A](counter: Unit, value: A, labels: LabelValue[M]*): Option[Unit] = Some(())
+    assertEquals(alg.counter(Clash), Left("clash: duplicate label 'tenant'"))
+    intercept[IllegalArgumentException](alg.unsafeCounter(Clash))
+    assertEquals(alg.counter(Requests), Right(Some(())))
 
   test("labels from a shared key stay scoped to their metric"):
     val prefix = "def f(alg: CounterAlgebra[Option])(c: alg.Counter[Requests.type, Long]) = "

@@ -58,16 +58,17 @@ object ProvisionerMain:
     }
 
   private def run(a: Args, dir: String, url: String, auth: GrafanaAuth): Either[String, Unit] =
-    try Right(runUnsafe(a, dir, url, auth))
-    catch
-      case e: java.net.ConnectException => Left(s"cannot reach Grafana at $url (${e.getClass.getSimpleName}); is it running?")
-      case e: GrafanaApiException       => Left(e.getMessage)
-      case e: IllegalArgumentException  => Left(e.getMessage)
+    LockDir.read(Path.of(dir)).flatMap { manifest =>
+      try Right(runUnsafe(a, manifest, dir, url, auth))
+      catch
+        case e: java.net.ConnectException => Left(s"cannot reach Grafana at $url (${e.getClass.getSimpleName}); is it running?")
+        case e: GrafanaApiException       => Left(e.getMessage)
+        case e: IllegalArgumentException  => Left(e.getMessage)
+    }
 
-  private def runUnsafe(a: Args, dir: String, url: String, auth: GrafanaAuth): Unit =
+  private def runUnsafe(a: Args, manifest: Manifest, dir: String, url: String, auth: GrafanaAuth): Unit =
     val client   = GrafanaClient(url, auth)
     val opts     = ProvisionOptions(prune = a.prune, allowUiEdits = a.allowUiEdits)
-    val manifest = LockDir.read(Path.of(dir))
     val changes  = Provisioner.plan(manifest, client, opts)
     println(s"Plan for $url from $dir:")
     changes.foreach(c => println(s"  $c"))

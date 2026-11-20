@@ -14,4 +14,5 @@ object Catalog:
       GroupByScenarios.all ++
       MaxScenarios.all ++
       MissingDataScenarios.all ++
+      ExprScenarios.all ++
       List(BillingScenario.scenario)

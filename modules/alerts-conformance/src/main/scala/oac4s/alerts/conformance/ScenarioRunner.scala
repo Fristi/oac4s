@@ -2,6 +2,7 @@ package oac4s.alerts.conformance
 
 import cats.effect.{IO, Ref}
 import cats.syntax.all.*
+import oac4s.alerts.Signal
 import scala.concurrent.duration.*
 
 /** Runs a scenario's timeline against a backend and reports the first step that didn't hold. */
@@ -61,7 +62,7 @@ object ScenarioRunner:
               }
               await(s.settle)(check).flatMap(_.fold(IO.pure(Right(())))(failed(i, step, _)))
             case Step.ExpectValues(signal, window, by, expected, tolerance) =>
-              val check = s.values(signal, window, by.map(_.key)).map { got =>
+              val check = s.values(signal, window, by).map { got =>
                 val ok = got.keySet == expected.keySet && expected.forall((g, e) => tolerance.accepts(e, got(g)))
                 Option.unless(ok)(s"expected values $expected ($tolerance), got $got")
               }
@@ -81,4 +82,4 @@ object ScenarioRunner:
     case Step.Expect(_, w)              => if w == Duration.Zero then "expect" else s"expect within ${w.toSeconds}s"
     case Step.Hold(_, d)                => s"hold ${d.toSeconds}s"
     case Step.ExpectValue(sig, w, _, _) => s"value of ${sig.getClass.getSimpleName} over ${w.toSeconds}s"
-    case Step.ExpectValues(sig, w, by, _, _) => s"values of ${sig.getClass.getSimpleName} by ${by.map(_.key).mkString(",")} over ${w.toSeconds}s"
+    case Step.ExpectValues(sig, w, by, _, _) => s"values of ${sig.getClass.getSimpleName} by ${by.map(Signal.key).mkString(",")} over ${w.toSeconds}s"

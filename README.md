@@ -42,7 +42,7 @@ object WebhookHandlerResult
 
 // Emit (any CounterAlgebra backend)
 for
-  ctr <- alg.counter(WebhookHandlerResult)
+  ctr <- alg.unsafeCounter(WebhookHandlerResult) // or alg.counter(...): Either[String, F[...]], Left on duplicate label keys
   _   <- alg.inc(ctr, WebhookHandlerResult.handler := Handler.InvoiceEventHandler, WebhookHandlerResult.outcome := Outcome.Ok)
 yield ()
 
@@ -69,17 +69,19 @@ throws for statically known definitions.
 ## Histograms
 
 A `HistogramDef` has the same closed, metric-scoped labels as a `CounterDef`, plus explicit bucket boundaries given
-in the metric's own type. Record with any `HistogramAlgebra[F]` (`Otel4sHistogramAlgebra`, `TestHistogramAlgebra`,
+in the metric's own type and validated by `Buckets.from` (or `Buckets.unsafeFrom` for static definitions). Record with any `HistogramAlgebra[F]` (`Otel4sHistogramAlgebra`, `TestHistogramAlgebra`,
 `withScope` for contextual labels):
 
 ```scala
 object WebhookDuration
-    extends HistogramDef[Time]("billing_service.webhook_duration", SquantsKinds.double(Seconds, "s"),
-                               List(Milliseconds(100), Milliseconds(300), Seconds(1), Seconds(5))):
+    extends HistogramDef[Time](
+      "billing_service.webhook_duration",
+      Buckets.unsafeFrom(SquantsKinds.double(Seconds, "s"))(Milliseconds(100), Milliseconds(300), Seconds(1), Seconds(5))
+    ):
   val handler = label[Handler]("handler")
 
 for
-  h <- hal.histogram(WebhookDuration)
+  h <- hal.unsafeHistogram(WebhookDuration)
   _ <- hal.record(h, Milliseconds(420), WebhookDuration.handler := Handler.InvoiceEventHandler)
 yield ()
 ```
@@ -153,7 +155,7 @@ import oac4s.catseffect.*              // or oac4s.catsmtl.* with LocalLabelScop
 for
   scope <- IOLocalLabelScope.create
   alg    = Otel4sCounterAlgebra[IO](meter).withScope(scope)
-  c     <- alg.counter(Requests)
+  c     <- alg.unsafeCounter(Requests)
   _     <- scope.scoped(TenantKey := Tenant.Acme)(
              alg.inc(c, Requests.route := Route.Home))   // recorded with route=Home, tenant=Acme
 yield ()
@@ -227,6 +229,41 @@ Alert.Measure.unsafeFrom(
   for counts), `Resolve` (the default otherwise), `ShowNoData` and `NotifyNoData`. Expected groups are the cross
   product of the labels' closed value sets, so a group that never reported counts as missing too.
 
+## Composite signals
+
+Signals compose with functions that PromQL and Datadog both support with the same meaning:
+
+```scala
+val RegionKey = LabelKey[Region]("region")   // declared by both metrics with `label(RegionKey)`
+val errors    = Signal.count(Errors)(Filter.All())
+val requests  = Signal.count(Requests)(Filter.All())
+
+Alert.Expr.unsafeFrom(
+  id       = "error-rate-vs-last-week",
+  description = "Error rate doubled compared to a week ago",
+  signal   = (errors.orZero / requests) / (errors.orZero / requests).shifted(7.days),
+  window   = 1.hour,
+  critical = 2,
+  groupBy  = List(RegionKey)                 // across metrics: a shared LabelKey
+)
+Series.expr(Signal.sum(Payload)(Filter.All()) / requests)(RegionKey)   // bytes per request, per region
+```
+
+| oac4s | PromQL | Datadog |
+|---|---|---|
+| `a + b`, `-`, `*`, `/` (signals or numbers) | `a / on(keys) b` | `a / b` |
+| `.abs`, `.log2`, `.log10`, `.clampMin(k)`, `.clampMax(k)` | `abs`, `log2`, `log10`, `clamp_min`, `clamp_max` | same names |
+| `.orZero` | `or vector(0)`, or the expected groups `* 0` | `default_zero` |
+| `.shifted(7.days)` | `offset 7d` | `timeshift(q, -604800)` |
+| `Signal.perSecond` / `perMinute` / `perHour` | `rate(...) * k` | `count / (window / unit)` |
+| `Signal.sum(histogram)` | `_sum` | `sum:h{}.as_count()` |
+
+Inside a composite, leaves are summed per group without the implicit zero of a standalone count. An operator has
+a value only where both sides do, and a group has data when every leaf not under `orZero` has base events.
+Datadog monitors have a single time aggregation, so a composite can't mix quantiles, max and counts there. Not
+offered because the backends disagree: re-aggregation across groups (avg/min/max by), top-k, set and comparison
+operators between signals, smoothing, forecasts and anomaly detection.
+
 ## Grafana alert rules
 
 `alerts-grafana` builds Grafana-managed alert rules with the
@@ -238,7 +275,7 @@ Postgres and MySQL can be added later as new `GrafanaDatasource` cases.
 ```scala
 import oac4s.alerts.grafana.*
 
-val renderer = GrafanaAlertRenderer(GrafanaDatasource.Prometheus(uid = "prom"), folderUid = "billing")
+val renderer = GrafanaAlertRenderer.unsafeFrom(GrafanaDatasource.Prometheus(uid = "prom"), folderUid = "billing")
 renderer.render("billing", List(failureRate))       // SDK RuleGroup
 renderer.renderJson("billing", List(failureRate))   // body for PUT /api/v1/provisioning/folder/{uid}/rule-groups/{group}
 ```
@@ -349,7 +386,7 @@ and widgets flow left to right and wrap at 24 columns.
 for
   rt  <- TestAlertRuntime.manual[IO](List(failureRate))
   alg  = TestCounterAlgebra[IO](rt.recorder)
-  ctr <- alg.counter(WebhookHandlerResult)
+  ctr <- alg.unsafeCounter(WebhookHandlerResult) // or alg.counter(...): Either[String, F[...]], Left on duplicate label keys
   _   <- alg.add(ctr, 30L, WebhookHandlerResult.handler := Handler.InvoiceEventHandler,
                          WebhookHandlerResult.outcome := Outcome.Failed)
   _   <- rt.advance(1.minute)

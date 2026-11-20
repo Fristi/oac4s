@@ -5,7 +5,7 @@ import _root_.coulomb.syntax.*
 import _root_.coulomb.units.si.Second
 import _root_.coulomb.units.si.prefixes.Milli
 import _root_.squants.time.Milliseconds
-import oac4s.HistogramDef
+import oac4s.{Buckets, HistogramDef}
 import oac4s.alerts.*
 import oac4s.coulomb.CoulombKinds
 import oac4s.filter.*
@@ -14,8 +14,7 @@ import scala.concurrent.duration.*
 object CoulombLatency
     extends HistogramDef[Quantity[Double, Second]](
       "rpc.duration",
-      CoulombKinds.double[Second]("s"),
-      List(0.1.withUnit[Second], 1.0.withUnit[Second])
+      Buckets.unsafeFrom(CoulombKinds.double[Second]("s"))(0.1.withUnit[Second], 1.0.withUnit[Second])
     )
 
 class DashboardSuite extends munit.FunSuite:

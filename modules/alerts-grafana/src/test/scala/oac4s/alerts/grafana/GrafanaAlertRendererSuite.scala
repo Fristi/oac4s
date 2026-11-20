@@ -10,7 +10,7 @@ import scala.jdk.CollectionConverters.*
 class GrafanaAlertRendererSuite extends munit.FunSuite:
   private val m        = "billing_service_webhook_handler_result_total"
   private val ds       = GrafanaDatasource.Prometheus("prom")
-  private val renderer = GrafanaAlertRenderer(ds, folderUid = "oac4s", interval = 30.seconds)
+  private val renderer = GrafanaAlertRenderer.unsafeFrom(ds, folderUid = "oac4s", interval = 30.seconds)
 
   private def json(s: String): Json = parse(s).fold(throw _, identity)
 
@@ -129,13 +129,14 @@ class GrafanaAlertRendererSuite extends munit.FunSuite:
     assertEquals(long, GrafanaAlertRenderer.uid("x" * 60 + "-critical"))
 
   test("only data sources with a query compiler are accepted"):
-    val errors = compileErrors("""GrafanaAlertRenderer(ds: GrafanaDatasource, folderUid = "f")""")
+    val errors = compileErrors("""GrafanaAlertRenderer.unsafeFrom(ds: GrafanaDatasource, folderUid = "f")""")
     assert(errors.contains("SignalQuery"), errors)
     assert(compileErrors("""new GrafanaDatasource { def uid = "x"; def pluginType = "postgres" }""").nonEmpty)
-    assertEquals(compileErrors("""GrafanaAlertRenderer(GrafanaDatasource.Prometheus("p"), folderUid = "f")"""), "")
+    assertEquals(compileErrors("""GrafanaAlertRenderer.unsafeFrom(GrafanaDatasource.Prometheus("p"), folderUid = "f")"""), "")
 
   test("interval must be whole seconds"):
-    intercept[IllegalArgumentException](GrafanaAlertRenderer(ds, "f", interval = 1500.millis))
+    assert(GrafanaAlertRenderer.from(ds, "f", interval = 1500.millis).left.exists(_.contains("whole seconds")))
+    intercept[IllegalArgumentException](GrafanaAlertRenderer.unsafeFrom(ds, "f", interval = 1500.millis))
 
   private val byHandler = Alert.Ratio.unsafeFrom(
     "rate-by-handler", "failure rate per handler",

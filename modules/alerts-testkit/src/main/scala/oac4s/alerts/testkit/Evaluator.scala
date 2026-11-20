@@ -37,7 +37,11 @@ object Group:
   *   - `Quantile` follows Prometheus' `histogram_quantile` over the definition's buckets; `Max` is
   *     `histogram_quantile(1, ...)`, the upper bound of the highest bucket with observations
   *   - an alert on `Max` above a bucket bound `b` fires when some observation is above `b`
-  *   - a group has data when it has at least `max(1, minEvents)` base events in the window
+  *   - a group has data when it has at least `max(1, minEvents)` base events in the window; for composites, when
+  *     every leaf has them in its (shifted) window
+  *   - inside composites, a count or sum has a value where its series exist (were ever recorded), even if 0
+  *   - operators have a value only where both sides do; division by zero and non-finite results have none
+  *   - `Shift(s, d)` is `s` evaluated at `at - d`; `Per(c, u)` is `c / window * u`
   */
 object Evaluator:
   type Series = Map[SeriesKey, Vector[Sample]]
@@ -117,11 +121,27 @@ object Evaluator:
         start + (end - start) * ((rank - below) / (count - below))
     }
 
+  /** Whether a series named `name` matching `filter` and `group` had a sample by `at`: Prometheus then has the
+    * series, even if it didn't change within the window.
+    */
+  def exists(series: Series, name: String, filter: Filter[?], at: FiniteDuration, group: Group): Boolean =
+    selected(series, name, filter, group, Map.empty).exists((_, s) => s.headOption.exists(_.at <= at))
+
+  /** Value of `s` over the window ending at `at`. A standalone count is 0 without data; see [[Signal]] for the
+    * semantics of composites.
+    */
   def signal(s: Signal, series: Series, window: FiniteDuration, at: FiniteDuration, group: Group = Group.All): Option[Double] =
+    s match
+      case Signal.Count(m, f) => Some(events(series, m, f, window, at, group))
+      case _                  => value(s, series, window, at, group)
+
+  private def value(s: Signal, series: Series, window: FiniteDuration, at: FiniteDuration, group: Group): Option[Double] =
     def observations(h: HistogramDef[?], f: Filter[?]) = events(series, h, f, window, at, group)
     s match
       case Signal.Count(m, f) =>
-        Some(events(series, m, f, window, at, group))
+        Option.when(exists(series, eventsName(m), f, at, group))(events(series, m, f, window, at, group))
+      case Signal.Sum(h, f) =>
+        Option.when(exists(series, s"${h.name}_sum", f, at, group))(increase(series, s"${h.name}_sum", f, window, at, group = group))
       case Signal.Ratio(m, base, subset) =>
         val b = events(series, m, base, window, at, group)
         Option.when(b > 0)(events(series, m, base && subset, window, at, group) / b)
@@ -135,28 +155,34 @@ object Evaluator:
       case Signal.Mean(h, f) =>
         val n = observations(h, f)
         Option.when(n > 0)(increase(series, s"${h.name}_sum", f, window, at, group = group) / n)
+      case Signal.Const(k) => Some(k)
+      case Signal.Binary(op, a, b) =>
+        for x <- value(a, series, window, at, group); y <- value(b, series, window, at, group); r <- op(x, y) yield r
+      case Signal.Apply(Signal.Fn.OrZero, a) => value(a, series, window, at, group).orElse(Some(0.0))
+      case Signal.Apply(fn, a)               => value(a, series, window, at, group).flatMap(fn(_))
+      case Signal.Per(c, unit) =>
+        value(c, series, window, at, group).map(_ / window.toNanos.toDouble * unit.toNanos.toDouble)
+      case Signal.Shift(a, by) => value(a, series, window, at - by, group)
 
-  /** The metric and filter selecting an alert's base events: what "has data" is measured on. */
-  def base(s: Signal): (MetricDef[?], Filter[?]) = s match
-    case Signal.Count(m, f)            => (m, f)
-    case Signal.Ratio(m, b, _)         => (m, b)
-    case Signal.FractionAbove(h, f, _) => (h, f)
-    case Signal.Quantile(h, f, _)      => (h, f)
-    case Signal.Max(h, f)              => (h, f)
-    case Signal.Mean(h, f)             => (h, f)
+  /** Base events of `b` in its (shifted) window. */
+  def events(series: Series, b: Signal.Base, window: FiniteDuration, at: FiniteDuration, group: Group): Double =
+    events(series, b.metric, b.filter, window, at - b.shift, group)
 
-  /** Groups (values of `keys`) with base events of `s` in the window. */
+  /** Groups (values of `keys`) where some leaf of `s` has base events in its window. */
   def observedGroups(s: Signal, keys: List[String], series: Series, window: FiniteDuration, at: FiniteDuration): Set[Map[String, String]] =
-    val (m, f) = base(s)
-    selected(series, eventsName(m), f, Group.All, Map.empty)
-      .filter((_, samples) => inWindow(samples, window, at).sum > 0)
-      .map((k, _) => Group.of(keys, k.labels))
-      .toSet
+    s.bases.iterator.flatMap { b =>
+      selected(series, eventsName(b.metric), b.filter, Group.All, Map.empty)
+        .filter((_, samples) => inWindow(samples, window, at - b.shift).sum > 0)
+        .map((k, _) => Group.of(keys, k.labels))
+    }.toSet
 
-  /** Whether `group` has data: at least `max(1, minEvents)` base events in the window. */
+  /** Groups (values of `keys`) where every leaf of `s` has base events in its window. */
+  def groupsWithData(s: Signal, keys: List[String], series: Series, window: FiniteDuration, at: FiniteDuration): Set[Map[String, String]] =
+    observedGroups(s, keys, series, window, at).filter(g => s.bases.forall(b => events(series, b, window, at, Group(keys, g)) > 0))
+
+  /** Whether `group` has data: every leaf has at least `max(1, minEvents)` base events in its window. */
   def hasData(alert: Alert, series: Series, at: FiniteDuration, group: Group): Boolean =
-    val (m, f) = base(alert.signal)
-    events(series, m, f, alert.window, at, group) >= alert.minEvents.getOrElse(1L).max(1L)
+    alert.signal.bases.forall(b => events(series, b, alert.window, at, group) >= alert.minEvents.getOrElse(1L).max(1L))
 
   /** Whether the alert's condition holds for `group` at `threshold`. */
   def condition(alert: Alert, threshold: Double, series: Series, at: FiniteDuration, group: Group = Group.All): Boolean =
@@ -168,8 +194,5 @@ object Evaluator:
             case Comparator.Above => v > threshold
             case Comparator.Below => v < threshold
         }
-    val enoughEvents = alert.minEvents.forall { n =>
-      val (m, f) = base(alert.signal)
-      events(series, m, f, alert.window, at, group) >= n
-    }
+    val enoughEvents = alert.minEvents.forall(n => alert.signal.bases.forall(b => events(series, b, alert.window, at, group) >= n))
     crossed && enoughEvents

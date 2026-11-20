@@ -69,7 +69,7 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
     for
       rt   <- TestAlertRuntime.manual[IO](alerts.toList)
       alg   = TestCounterAlgebra[IO](rt.recorder)
-      jobs <- alg.counter(Jobs)
+      jobs <- alg.unsafeCounter(Jobs)
     yield (rt, alg, jobs)
 
   test("count alert fires above the threshold and resolves once events leave the window"):
@@ -146,7 +146,7 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
     for
       rt  <- TestAlertRuntime.manual[IO](List(shortWindow))
       alg  = TestCounterAlgebra[IO](rt.recorder)
-      c   <- alg.counter(Jobs)
+      c   <- alg.unsafeCounter(Jobs)
       _   <- rt.advance(30.seconds)
       _   <- alg.add(c, 3L, fatalF*) // seen only by the tick at 1m (1-minute window)
       _   <- rt.advance(10.minutes)
@@ -157,7 +157,7 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
     for
       rt  <- TestAlertRuntime.manual[IO](List(JobAlerts.noHeartbeat))
       alg  = TestCounterAlgebra[IO](rt.recorder)
-      hb  <- alg.counter(Heartbeats)
+      hb  <- alg.unsafeCounter(Heartbeats)
       _   <- rt.advance(1.minute)
       f0  <- rt.firing
       _   <- alg.inc(hb)
@@ -224,7 +224,7 @@ class TestAlertRuntimeSuite extends CatsEffectSuite:
       for
         rt  <- TestAlertRuntime.manual[SyncIO](List(JobAlerts.fatal))
         alg  = TestCounterAlgebra[SyncIO](rt.recorder)
-        c   <- alg.counter(Jobs)
+        c   <- alg.unsafeCounter(Jobs)
         _   <- alg.add(c, 6L, fatalF*)
         _   <- rt.advance(1.minute)
         f   <- rt.firing

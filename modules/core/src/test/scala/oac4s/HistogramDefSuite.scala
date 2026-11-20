@@ -3,7 +3,7 @@ package oac4s
 final case class Millis(n: Long)
 val SecondsKind: ValueKind[Millis] = ValueKind.DoubleKind.contramap[Millis](_.n / 1000.0).withUnit("s")
 
-object Latency extends HistogramDef[Millis]("latency", SecondsKind, List(Millis(50), Millis(250), Millis(1000))):
+object Latency extends HistogramDef[Millis]("latency", Buckets.unsafeFrom(SecondsKind)(Millis(50), Millis(250), Millis(1000))):
   val tenant = label(TenantKey)
 
 class HistogramDefSuite extends munit.FunSuite:
@@ -17,12 +17,13 @@ class HistogramDefSuite extends munit.FunSuite:
 
   test("invalid boundaries are rejected"):
     def check(bounds: List[Double], msg: String) =
-      val e = intercept[IllegalArgumentException](new HistogramDef[Double]("h", ValueKind.DoubleKind, bounds) {})
-      assert(e.getMessage.contains(msg), e.getMessage)
+      val e = Buckets.from(ValueKind.DoubleKind)(bounds*)
+      assert(e.left.exists(_.contains(msg)), e)
     check(Nil, "at least one")
     check(List(1.0, Double.PositiveInfinity), "finite")
     check(List(1.0, 1.0), "strictly increasing")
     check(List(2.0, 1.0), "strictly increasing")
+    intercept[IllegalArgumentException](Buckets.unsafeFrom(ValueKind.DoubleKind)())
 
   test("histograms only accept labels of their own definition"):
     val prefix = "def f(alg: HistogramAlgebra[Option])(h: alg.Histogram[Latency.type, Millis]) = "

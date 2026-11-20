@@ -30,7 +30,7 @@ class ProvisionerSuite extends munit.FunSuite:
 
   test("lock dir round-trips and write removes stale files"):
     val dir = Files.createTempDirectory("lockdir")
-    val manifest = Manifest(List(FolderResources(
+    val manifest = Manifest.unsafeFrom(List(FolderResources(
       Folder("f", "F"),
       dashboards = List("""{"uid":"d","title":"D"}"""),
       ruleGroups = List("""{"title":"my group","folderUid":"f","rules":[]}""")
@@ -40,7 +40,7 @@ class ProvisionerSuite extends munit.FunSuite:
     LockDir.write(dir, manifest)
     assertEquals(LockDir.files(dir), LockDir.render(manifest))
     assertEquals(LockDir.render(manifest).keySet, Set("f/folder.json", "f/dashboards/d.json", "f/alerting/my_group.json"))
-    val read = LockDir.read(dir)
+    val read = LockDir.read(dir).toOption.get
     assertEquals(read.folders.map(_.folder), List(Folder("f", "F")))
     assertEquals(read.folders.flatMap(_.ruleGroupsByName.map(_._1)), List("my group"))
 

@@ -19,7 +19,7 @@ final class Otel4sHistogramAlgebra[F[_]: Functor](meter: Meter[F]) extends Histo
     def double: MeasurementValue[Double] = MeasurementValue[Double]
     def contramap[A, B](fa: MeasurementValue[A])(f: B => A): MeasurementValue[B] = fa.contramap(f)
 
-  def histogram[A](definition: HistogramDef[A]): F[Histogram[definition.type, A]] =
+  protected def createHistogram[A](definition: HistogramDef[A]): F[Histogram[definition.type, A]] =
     given MeasurementValue[A] = definition.kind.select(HistogramValues)
     val b0 = meter.histogram[A](definition.name).withExplicitBucketBoundaries(BucketBoundaries(definition.bounds))
     val b1 = definition.description.fold(b0)(b0.withDescription)

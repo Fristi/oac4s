@@ -3,7 +3,7 @@ package oac4s.catseffect
 import cats.effect.{IO, Ref}
 import munit.CatsEffectSuite
 import oac4s.context.*
-import oac4s.{CounterDef, HistogramDef, LabelCodec, LabelKey, ValueKind}
+import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, LabelKey, ValueKind}
 import oac4s.alerts.*
 import oac4s.filter.*
 import oac4s.alerts.testkit.{MetricRecorder, TestAlertRuntime, TestCounterAlgebra}
@@ -25,7 +25,7 @@ object Requests extends CounterDef[Long]("requests", ValueKind.LongKind):
   val route  = label[Route]("route")
   val tenant = label(TenantKey)
 
-object Latency extends HistogramDef[Double]("latency", ValueKind.DoubleKind, List(0.5)):
+object Latency extends HistogramDef[Double]("latency", Buckets.unsafeFrom(ValueKind.DoubleKind)(0.5)):
   val route  = label[Route]("route")
   val tenant = label(TenantKey)
 
@@ -45,7 +45,7 @@ class IOLocalLabelScopeSuite extends CatsEffectSuite:
     scope         <- IOLocalLabelScope.create
     (rec, events) <- recording
     alg            = TestCounterAlgebra[IO](rec).withScope(scope)
-    c             <- alg.counter(Requests)
+    c             <- alg.unsafeCounter(Requests)
   yield (scope, alg, c, events)
 
   test("scoped values are attached, and removed again after the scope"):
@@ -100,7 +100,7 @@ class IOLocalLabelScopeSuite extends CatsEffectSuite:
       rt    <- TestAlertRuntime.manual[IO](List(acmeTraffic))
       scope <- IOLocalLabelScope.create
       alg    = TestCounterAlgebra[IO](rt.recorder).withScope(scope)
-      c     <- alg.counter(Requests)
+      c     <- alg.unsafeCounter(Requests)
       _     <- alg.add(c, 10L)
       _     <- scope.scoped(TenantKey := Tenant.Globex)(alg.add(c, 10L))
       _     <- rt.advance(1.minute)
@@ -118,7 +118,7 @@ class IOLocalLabelScopeSuite extends CatsEffectSuite:
         meter  <- kit.meterProvider.get("test")
         scope  <- IOLocalLabelScope.create
         alg     = Otel4sCounterAlgebra[IO](meter).withScope(scope)
-        c      <- alg.counter(Requests)
+        c      <- alg.unsafeCounter(Requests)
         _      <- scope.scoped(TenantKey := Tenant.Acme)(alg.inc(c, Requests.route := Route.Home))
         points <- kit.collectMetrics
       yield
@@ -135,7 +135,7 @@ class IOLocalLabelScopeSuite extends CatsEffectSuite:
         meter  <- kit.meterProvider.get("test")
         scope  <- IOLocalLabelScope.create
         hal     = Otel4sHistogramAlgebra[IO](meter).withScope(scope)
-        h      <- hal.histogram(Latency)
+        h      <- hal.unsafeHistogram(Latency)
         _      <- scope.scoped(TenantKey := Tenant.Globex)(hal.record(h, 0.2, Latency.route := Route.Checkout))
         points <- kit.collectMetrics
       yield

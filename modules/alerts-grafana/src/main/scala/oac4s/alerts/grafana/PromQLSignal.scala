@@ -26,7 +26,7 @@ object PromQLSignal:
     val gate = s" and ${on(alert)} (${present(alert)})"
     alert.signal match
       case c: Signal.Count[?] if alert.onMissingData == OnMissingData.Default =>
-        val v = Q.signal(c, sh) // ungrouped: `or vector(0)`
+        val v = Q.unsafeSignal(c, sh) // ungrouped: `or vector(0)`
         RuleQuery(if alert.groupBy.isEmpty then v else s"($v or (${Q.expectedGroups(alert.expectedGroups)} * 0))", threshold)
       case Signal.Count(m, f) =>
         RuleQuery(PromQL.aggregate(PrometheusNaming.eventsName(m), f, sh) + gate, threshold)
@@ -34,26 +34,17 @@ object PromQLSignal:
         // The max is above a bucket bound exactly when some observation is.
         RuleQuery(Q.exceeding(h, f, threshold, sh) + gate, 0)
       case s =>
-        RuleQuery(Q.signal(s, sh) + gate, threshold)
+        RuleQuery(Q.unsafeSignal(s, sh) + gate, threshold)
 
   /** One series per expected group without data, valued 1. Empty when every group has data. */
   def missing(alert: Alert): String =
     s"${Q.expectedGroups(alert.expectedGroups)} unless ${on(alert)} (${present(alert)})"
 
-  /** Base events per group, at least `max(1, minEvents)` of them. */
+  /** Base events per group, at least `max(1, minEvents)` of them, for every leaf of the signal. */
   def present(alert: Alert): String =
-    val (m, f) = base(alert.signal)
-    val cutoff = alert.minEvents.fold("> 0")(n => s">= $n")
-    s"${Q.events(m, f, shape(alert))} $cutoff"
+    Q.present(alert.signal, shape(alert), alert.minEvents.fold("> 0")(n => s">= $n"))
 
-  private def shape(alert: Alert) = Shape(Range.Fixed(alert.window), by = alert.groupKeys)
+  private def shape(alert: Alert) =
+    Shape(Range.Fixed(alert.window), by = alert.groupKeys, expected = alert.expectedGroups)
 
   private def on(alert: Alert) = s"on(${alert.groupKeys.mkString(", ")})"
-
-  private def base(s: Signal): (oac4s.MetricDef[?], oac4s.filter.Filter[?]) = s match
-    case Signal.Count(m, f)            => (m, f)
-    case Signal.Ratio(m, b, _)         => (m, b)
-    case Signal.FractionAbove(h, f, _) => (h, f)
-    case Signal.Quantile(h, f, _)      => (h, f)
-    case Signal.Max(h, f)              => (h, f)
-    case Signal.Mean(h, f)             => (h, f)

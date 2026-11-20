@@ -43,8 +43,10 @@ sealed trait Alert extends Product with Serializable:
   def pendingFor: Option[FiniteDuration]
   def labels: Map[String, String]
 
-  /** Labels of the signal's metric to evaluate separately: one alert instance per combination of their values. */
-  def groupBy: List[Label[?, ?]]
+  /** Labels to evaluate separately: one alert instance per combination of their values. Labels of the signal's
+    * metric, or (for [[Alert.Expr]] across metrics) shared label keys every metric declares.
+    */
+  def groupBy: List[Signal.GroupBy]
 
   /** What happens to a group without data, see [[OnMissingData]]. */
   def onMissingData: OnMissingData
@@ -52,15 +54,12 @@ sealed trait Alert extends Product with Serializable:
   /** Fewer base events than this in the window means no data (always at least 1, except for counts). */
   def minEvents: Option[Long]
 
-  final def groupKeys: List[String] = groupBy.map(_.key)
+  final def groupKeys: List[String] = groupBy.map(Signal.key)
 
   /** Every group the alert can have: the cross product of the grouping labels' closed value sets. A single empty
     * group when ungrouped.
     */
-  final def expectedGroups: List[Map[String, String]] =
-    groupBy.foldLeft(List(Map.empty[String, String])) { (acc, l) =>
-      for g <- acc; v <- l.codec.encodedValues yield g + (l.key -> v)
-    }
+  final def expectedGroups: List[Map[String, String]] = Signal.expectedGroups(groupBy)
 
   /** Thresholds in the signal's own scale (ratios as fractions in `[0, 1]`), warning first. */
   def thresholds: List[(Severity, Double)]
@@ -256,17 +255,87 @@ object Alert:
     ): Measure =
       orThrow(from(id, description, signal, window, critical, warning, comparator, minEvents, pendingFor, labels, groupBy, onMissingData))
 
+  /** Fires when a composite signal (arithmetic, functions and time shifts over one or more metrics, see [[Signal]])
+    * crosses the threshold. Thresholds are in the expression's own scale. Group by labels of the signal's metric or,
+    * across metrics, by shared label keys every metric declares. A group has data when every leaf of the signal has
+    * base events in its window.
+    *
+    * Single signals have dedicated cases ([[Count]], [[Ratio]], [[Measure]]) and are rejected here, except
+    * [[Signal.Sum]].
+    */
+  final case class Expr private (
+      id: String,
+      description: String,
+      signal: Signal,
+      window: FiniteDuration,
+      critical: Double,
+      warning: Option[Double],
+      comparator: Comparator,
+      pendingFor: Option[FiniteDuration],
+      labels: Map[String, String],
+      groupBy: List[Signal.GroupBy],
+      onMissingData: OnMissingData
+  ) extends Alert:
+    def minEvents: Option[Long] = None
+    def thresholds: List[(Severity, Double)] =
+      warning.map(Severity.Warning -> _).toList :+ (Severity.Critical -> critical)
+
+  object Expr:
+    def from(
+        id: String,
+        description: String,
+        signal: Signal,
+        window: FiniteDuration,
+        critical: Double,
+        warning: Option[Double] = None,
+        comparator: Comparator = Comparator.Above,
+        pendingFor: Option[FiniteDuration] = None,
+        labels: Map[String, String] = Map.empty,
+        groupBy: List[Signal.GroupBy] = Nil,
+        onMissingData: OnMissingData = OnMissingData.Resolve
+    ): Either[String, Expr] =
+      val shape = signal match
+        case _: Signal.Count[?] | _: Signal.Fraction | _: Signal.Measure[?] =>
+          List("use Alert.Count, Alert.Ratio or Alert.Measure for a single signal")
+        case _ if signal.leaves.isEmpty => List("the signal needs at least one metric")
+        case _                          => Nil
+      val errors = common(id, window, pendingFor) ++ finite(critical :: warning.toList) ++ shape ++ signal.validate ++
+        grouping(signal, groupBy)
+      validated(id, errors)(
+        new Expr(id, description, signal, window, critical, warning, comparator, pendingFor, labels, groupBy, onMissingData)
+      )
+
+    /** Like [[from]], but throws `IllegalArgumentException` on invalid input. */
+    def unsafeFrom(
+        id: String,
+        description: String,
+        signal: Signal,
+        window: FiniteDuration,
+        critical: Double,
+        warning: Option[Double] = None,
+        comparator: Comparator = Comparator.Above,
+        pendingFor: Option[FiniteDuration] = None,
+        labels: Map[String, String] = Map.empty,
+        groupBy: List[Signal.GroupBy] = Nil,
+        onMissingData: OnMissingData = OnMissingData.Resolve
+    ): Expr =
+      orThrow(from(id, description, signal, window, critical, warning, comparator, pendingFor, labels, groupBy, onMissingData))
+
   private def finite(ts: List[Double]): List[String] =
     ts.collect { case t if !java.lang.Double.isFinite(t) => s"thresholds must be finite, got $t" }
 
   private def minEventsErrors(minEvents: Option[Long]): List[String] =
     minEvents.collect { case n if n <= 0 => s"minEvents must be positive, got $n" }.toList
 
-  private def grouping(signal: Signal, groupBy: List[Label[?, ?]]): List[String] =
-    val m       = signal.metric
-    val foreign = groupBy.filterNot(l => m.labels.exists(_ eq l)).map(l => s"groupBy label '${l.key}' is not a label of ${m.name}")
-    val dupes   = groupBy.groupBy(_.key).collect { case (k, ls) if ls.size > 1 => s"groupBy label '$k' is listed twice" }
-    val groups  = groupBy.map(l => BigInt(l.codec.values.size)).product
+  private def grouping(signal: Signal, groupBy: List[Signal.GroupBy]): List[String] =
+    val names   = signal.metrics.map(_.name).mkString(", ")
+    val foreign = groupBy.filterNot(signal.groupable).map {
+      case l: Label[?, ?] if signal.metrics.sizeIs > 1 =>
+        s"groupBy label '${l.key}' belongs to one metric; group $names by a shared LabelKey"
+      case g => s"groupBy label '${Signal.key(g)}' is not a label of $names"
+    }
+    val dupes   = groupBy.groupBy(Signal.key).collect { case (k, ls) if ls.size > 1 => s"groupBy label '$k' is listed twice" }
+    val groups  = groupBy.map(g => BigInt(Signal.values(g).size)).product
     val tooMany = Option.when(groups > MaxGroups)(s"groupBy expands to $groups groups, at most $MaxGroups are supported")
     foreign ++ dupes ++ tooMany
 

@@ -57,7 +57,8 @@ object PromQLSeries:
     val range = s.window match
       case Window.Auto      => Range.Raw(SeriesQuery.RateInterval)
       case Window.Fixed(w)  => Range.Fixed(w)
-    PromQLSignal.signal(s.signal, Shape(range, by = s.by.map(_.key), scope = matchers(scope), perSecond = s.perSecond))
+    val shape = Shape(range, by = s.by.map(Signal.key), scope = matchers(scope), perSecond = s.perSecond, expected = Signal.expectedGroups(s.by))
+    PromQLSignal.unsafeSignal(s.signal, shape) // `expected` always set
 
   /** The legend prefix followed by the values of the grouping labels. Without a prefix, the signal is named
     * (`p99`, `mean`, ...), except for grouped counts, whose label values say it all.
@@ -65,7 +66,7 @@ object PromQLSeries:
   def legend(s: Series): String =
     val unnamed = s.by.nonEmpty && s.signal.isInstanceOf[Signal.Count[?]]
     val prefix  = s.legend.orElse(Option.unless(unnamed)(name(s.signal)))
-    (prefix.toList ++ s.by.map(l => s"{{${l.key}}}")).mkString(" ")
+    (prefix.toList ++ s.by.map(g => s"{{${Signal.key(g)}}}")).mkString(" ")
 
   def name(signal: Signal): String = signal match
     case Signal.Count(m, _)            => m.name
@@ -74,3 +75,5 @@ object PromQLSeries:
     case Signal.Quantile(_, _, q)      => s"p${PromQL.num(BigDecimal(q * 100).setScale(6, BigDecimal.RoundingMode.HALF_UP).toDouble)}"
     case Signal.Mean(_, _)             => "mean"
     case Signal.Max(_, _)              => "max"
+    case Signal.Sum(h, _)              => s"sum ${h.name}"
+    case _                             => "expr"

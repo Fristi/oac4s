@@ -19,7 +19,7 @@ final class TestCounterAlgebra[F[_]: MonadThrow](recorder: MetricRecorder[F]) ex
   // Unused: values are converted with `ValueKind.toDouble`.
   protected val CounterValues: Primitives[[A] =>> Unit] = TestValues.none
 
-  def counter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
+  protected def createCounter[A](definition: CounterDef[A]): F[Counter[definition.type, A]] =
     TestCounter[definition.type, A](definition, definition.kind.toDouble).pure[F]
 
   protected def addValue[M, A](counter: Counter[M, A], value: A, labels: LabelValue[M]*): F[Unit] =

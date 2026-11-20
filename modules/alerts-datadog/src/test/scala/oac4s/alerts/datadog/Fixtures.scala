@@ -1,6 +1,6 @@
 package oac4s.alerts.datadog
 
-import oac4s.{CounterDef, HistogramDef, LabelCodec, StringValued, ValueKind}
+import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, LabelKey, StringValued, ValueKind}
 import oac4s.alerts.*
 import oac4s.filter.*
 import scala.concurrent.duration.*
@@ -16,8 +16,16 @@ object Results extends CounterDef[Long]("billing.webhook_result", ValueKind.Long
   val handler = label[Handler]("handler")
   val outcome = label[Outcome]("outcome")
 
-object Latency extends HistogramDef[Double]("billing.webhook_duration", ValueKind.DoubleKind.withUnit("s"), List(0.1, 0.3, 1.0)):
+object Latency extends HistogramDef[Double]("billing.webhook_duration", Buckets.unsafeFrom(ValueKind.DoubleKind.withUnit("s"))(0.1, 0.3, 1.0)):
   val handler = label[Handler]("handler")
+
+val HandlerKey = LabelKey[Handler]("handler")
+
+object Requests extends CounterDef[Long]("billing.requests", ValueKind.LongKind):
+  val handler = label(HandlerKey)
+
+object Payload extends HistogramDef[Double]("billing.payload", Buckets.unsafeFrom(ValueKind.DoubleKind.withUnit("By"))(100.0, 1000.0)):
+  val handler = label(HandlerKey)
 
 object Fixtures:
   val inv = Results.handler === Handler.InvoiceEventHandler
@@ -77,3 +85,40 @@ object Fixtures:
   )
 
   val all = List(failureRate, errors, p99, slow, mean, idle)
+
+  private val failed = Signal.count(Results)(Results.outcome === Outcome.Failed)
+
+  val weekOverWeek = Alert.Expr.unsafeFrom(
+    id = "failures-week-over-week",
+    description = "failures vs a week ago",
+    signal = failed / failed.shifted(7.days),
+    window = 1.hour,
+    critical = 2
+  )
+
+  val failurePercent = Alert.Expr.unsafeFrom(
+    id = "failure-percent",
+    description = "failure percentage",
+    signal = (failed.orZero / Signal.count(Results)(Filter.All()) * 100).clampMax(100),
+    window = 15.minutes,
+    critical = 5
+  )
+
+  val bytesPerRequest = Alert.Expr.unsafeFrom(
+    id = "bytes-per-request",
+    description = "payload bytes per request",
+    signal = Signal.sum(Payload)(Filter.All()) / Signal.count(Requests)(Filter.All()),
+    window = 5.minutes,
+    critical = 1000,
+    groupBy = List(HandlerKey)
+  )
+
+  val perMinute = Alert.Expr.unsafeFrom(
+    id = "results-per-minute",
+    description = "results per minute",
+    signal = Signal.perMinute(Signal.count(Results)(Filter.All())),
+    window = 5.minutes,
+    critical = 100
+  )
+
+  val exprs = List(weekOverWeek, failurePercent, bytesPerRequest, perMinute)

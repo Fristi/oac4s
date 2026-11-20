@@ -137,6 +137,7 @@ object GrafanaDashboardRenderer:
     case ValueUnit.PerSecond      => "ops"
     case ValueUnit.Fraction       => "percentunit"
     case ValueUnit.Measured(None) => "short"
+    case ValueUnit.Number         => "short"
     case ValueUnit.Measured(Some(ucum)) =>
       ucumUnits.getOrElse(ucum, s"suffix: ${ucum.stripPrefix("{").stripSuffix("}")}")
 

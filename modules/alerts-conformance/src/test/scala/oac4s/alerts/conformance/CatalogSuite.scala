@@ -17,7 +17,7 @@ class CatalogSuite extends CatsEffectSuite:
 
   test("scenarios only alert on their own metrics"):
     for s <- Catalog.all; a <- s.alerts do
-      assert(a.signal.metric.name.startsWith(s.metricPrefix), s"${s.id}: ${a.id} uses ${a.signal.metric.name}")
+      for m <- a.signal.metrics do assert(m.name.startsWith(s.metricPrefix), s"${s.id}: ${a.id} uses ${m.name}")
 
   test("steps are multiples of the evaluation interval"):
     def aligned(d: FiniteDuration) = d.toMillis % Scenario.Interval.toMillis == 0
@@ -38,7 +38,7 @@ class CatalogSuite extends CatsEffectSuite:
         def advance(d: FiniteDuration)                 = ref.advance(d)
         def observe                                    = IO.pure(firing)
         def value(signal: Signal, window: FiniteDuration) = IO.pure(v)
-        def values(signal: Signal, window: FiniteDuration, keys: List[String]) = IO.pure(Map.empty)
+        def values(signal: Signal, window: FiniteDuration, by: List[Signal.GroupBy]) = IO.pure(Map.empty)
         val settle                                     = ref.settle
         val pollEvery                                  = ref.pollEvery
     }

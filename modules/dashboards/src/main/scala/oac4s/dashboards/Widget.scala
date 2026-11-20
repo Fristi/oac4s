@@ -55,7 +55,7 @@ object Widget:
       height: Int = 8,
       ignoreVariables: Set[LabelKey[?]] = Set.empty
   ) extends Widget:
-    def metrics: List[MetricDef[?]] = series.map(_.metric)
+    def metrics: List[MetricDef[?]] = series.flatMap(_.metrics)
 
   /** One big number: the series reduced with `reduce`, coloured by `thresholds`. */
   final case class Stat(
@@ -68,7 +68,7 @@ object Widget:
       height: Int = 4,
       ignoreVariables: Set[LabelKey[?]] = Set.empty
   ) extends Widget:
-    def metrics: List[MetricDef[?]] = List(series.metric)
+    def metrics: List[MetricDef[?]] = series.metrics
 
   /** Distribution of a histogram's observations over time, one cell per bucket. Build with [[heatmap]]. */
   final case class Heatmap private[Widget] (
@@ -104,7 +104,10 @@ object Widget:
       height: Int = 8,
       ignoreVariables: Set[LabelKey[?]] = Set.empty
   ): TimeSeries =
-    val series = Series.of(alert.signal)().over(alert.window)
+    val base = alert.signal match
+      case l: Signal.Leaf => Series.of(l)()
+      case s              => Series.expr(s)()
+    val series = base.over(alert.window)
     TimeSeries(
       title = alert.description,
       series = List(series),

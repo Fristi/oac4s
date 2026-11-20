@@ -19,6 +19,6 @@ class DatadogValidateSuite extends munit.FunSuite:
     client.configureApiKeys(Map("apiKeyAuth" -> keys.get._1, "appKeyAuth" -> keys.get._2).asJava)
     sys.env.get("DD_SITE").foreach(site => client.setServerVariables(Map("site" -> site).asJava))
     val api      = MonitorsApi(client)
-    val rendered = DatadogMonitorRenderer().render("oac4s-validate", Fixtures.all).fold(e => fail(e.mkString), identity)
+    val rendered = DatadogMonitorRenderer().render("oac4s-validate", Fixtures.all ++ Fixtures.exprs).fold(e => fail(e.mkString), identity)
     val monitors = rendered.flatMap(a => a.signal :: a.gate.toList)
     monitors.foreach(m => api.validateMonitor(m))

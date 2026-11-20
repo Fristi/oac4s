@@ -43,17 +43,23 @@ object LockDir:
   def files(dir: Path): Map[String, String] =
     jsonFiles(dir).map(p => dir.relativize(p).iterator.asScala.mkString("/") -> Files.readString(p, StandardCharsets.UTF_8)).toMap
 
-  def read(dir: Path): Manifest =
-    require(Files.isDirectory(dir), s"lock dir $dir does not exist")
-    val folders = Using.resource(Files.list(dir))(_.iterator.asScala.filter(Files.isDirectory(_)).toList.sortBy(_.toString))
-    Manifest(folders.map { fd =>
-      val metaFile = fd.resolve("folder.json")
-      require(Files.isRegularFile(metaFile), s"$fd is not a folder: missing folder.json")
-      val meta  = Json.parse(Files.readString(metaFile))
-      val uid   = Json.text(meta, "uid").getOrElse(throw IllegalArgumentException(s"$fd/folder.json without uid"))
+  def read(dir: Path): Either[String, Manifest] =
+    if !Files.isDirectory(dir) then Left(s"lock dir $dir does not exist")
+    else
+      val dirs = Using.resource(Files.list(dir))(_.iterator.asScala.filter(Files.isDirectory(_)).toList.sortBy(_.toString))
+      dirs
+        .foldLeft(Right(Nil): Either[String, List[FolderResources]])((acc, fd) => acc.flatMap(fs => folder(fd).map(fs :+ _)))
+        .flatMap(Manifest.from)
+
+  private def folder(fd: Path): Either[String, FolderResources] =
+    val metaFile = fd.resolve("folder.json")
+    for
+      _    <- Either.cond(Files.isRegularFile(metaFile), (), s"$fd is not a folder: missing folder.json")
+      meta  = Json.parse(Files.readString(metaFile))
+      uid  <- Json.text(meta, "uid").toRight(s"$fd/folder.json without uid")
+    yield
       val title = Json.text(meta, "title").getOrElse(uid)
       FolderResources(Folder(uid, title), jsonIn(fd.resolve("dashboards")), jsonIn(fd.resolve("alerting")))
-    })
 
   private def jsonIn(dir: Path): List[String] =
     if !Files.isDirectory(dir) then Nil

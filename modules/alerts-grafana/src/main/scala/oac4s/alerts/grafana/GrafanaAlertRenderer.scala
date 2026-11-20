@@ -32,16 +32,14 @@ import scala.jdk.CollectionConverters.*
   * The resulting [[RuleGroup]] serialises (`toJSON`) to the body of Grafana's
   * `PUT /api/v1/provisioning/folder/{folderUid}/rule-groups/{group}`.
   *
-  * @param interval group evaluation interval; Grafana requires whole seconds
+  * Build with [[GrafanaAlertRenderer.from]]: the group evaluation `interval` must be whole seconds.
   */
-final class GrafanaAlertRenderer[D <: GrafanaDatasource](
+final class GrafanaAlertRenderer[D <: GrafanaDatasource] private (
     datasource: D,
     folderUid: String,
-    interval: FiniteDuration = 1.minute
+    interval: FiniteDuration
 )(using query: SignalQuery[D])
     extends AlertRenderer[RuleGroup]:
-  require(interval.toSeconds >= 1 && interval.toMillis % 1000 == 0, s"interval must be whole seconds, got $interval")
-
   def rules(alert: Alert): List[Rule] = builders(alert).map(_.build())
 
   /** The alert's rules: one per severity, plus the no-data companion if the alert has one. */
@@ -112,6 +110,22 @@ final class GrafanaAlertRenderer[D <: GrafanaDatasource](
     Files.writeString(path, renderJson(group, alerts), StandardCharsets.UTF_8)
 
 object GrafanaAlertRenderer:
+  /** @param interval group evaluation interval; Grafana requires whole seconds */
+  def from[D <: GrafanaDatasource](datasource: D, folderUid: String, interval: FiniteDuration = 1.minute)(using
+      SignalQuery[D]
+  ): Either[String, GrafanaAlertRenderer[D]] =
+    Either.cond(
+      interval.toSeconds >= 1 && interval.toMillis % 1000 == 0,
+      new GrafanaAlertRenderer(datasource, folderUid, interval),
+      s"interval must be whole seconds, got $interval"
+    )
+
+  /** Like [[from]], but throws `IllegalArgumentException` on invalid input. */
+  def unsafeFrom[D <: GrafanaDatasource](datasource: D, folderUid: String, interval: FiniteDuration = 1.minute)(using
+      SignalQuery[D]
+  ): GrafanaAlertRenderer[D] =
+    from(datasource, folderUid, interval).fold(e => throw IllegalArgumentException(e), identity)
+
   /** Data source UID Grafana reserves for server-side expressions. */
   val ExprDatasourceUid = "__expr__"
 

@@ -5,8 +5,16 @@ package oac4s.grafana.provisioner
   *   - dashboard JSON: the dashboard model (`GrafanaDashboardRenderer.renderJson`); identified by its `uid`
   *   - rule group JSON: the provisioning API body (`GrafanaAlertRenderer.renderJson`); identified by its `title`
   */
-final case class Manifest(folders: List[FolderResources]):
-  require(folders.map(_.folder.uid).distinct.size == folders.size, "duplicate folder uids")
+final case class Manifest private (folders: List[FolderResources])
+
+object Manifest:
+  def from(folders: List[FolderResources]): Either[String, Manifest] =
+    val dupes = folders.map(_.folder.uid).groupBy(identity).collect { case (uid, us) if us.size > 1 => uid }
+    Either.cond(dupes.isEmpty, new Manifest(folders), s"duplicate folder uids: ${dupes.toList.sorted.mkString(", ")}")
+
+  /** Like [[from]], but throws `IllegalArgumentException` on invalid input. */
+  def unsafeFrom(folders: List[FolderResources]): Manifest =
+    from(folders).fold(e => throw IllegalArgumentException(e), identity)
 
 final case class Folder(uid: String, title: String)
 

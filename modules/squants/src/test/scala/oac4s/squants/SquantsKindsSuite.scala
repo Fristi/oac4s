@@ -4,7 +4,7 @@ import _root_.squants.information.{Bytes, Information, Kibibytes}
 import _root_.squants.time.{Milliseconds, Seconds, Time}
 import cats.effect.IO
 import munit.CatsEffectSuite
-import oac4s.{CounterDef, HistogramDef}
+import oac4s.{Buckets, CounterDef, HistogramDef}
 import oac4s.otel4s.{Otel4sCounterAlgebra, Otel4sHistogramAlgebra}
 import org.typelevel.otel4s.oteljava.testkit.metrics.MetricsTestkit
 import scala.jdk.CollectionConverters.*
@@ -12,7 +12,7 @@ import scala.jdk.CollectionConverters.*
 object ResponseSize extends CounterDef[Information]("http.response.size", SquantsKinds.long(Bytes, "By"))
 object BusyTime     extends CounterDef[Time]("worker.busy", SquantsKinds.double(Seconds, "s"))
 object Latency
-    extends HistogramDef[Time]("http.duration", SquantsKinds.double(Seconds, "s"), List(Milliseconds(50), Milliseconds(250), Seconds(1)))
+    extends HistogramDef[Time]("http.duration", Buckets.unsafeFrom(SquantsKinds.double(Seconds, "s"))(Milliseconds(50), Milliseconds(250), Seconds(1)))
 
 class SquantsKindsSuite extends CatsEffectSuite:
   test("information is recorded as whole bytes with unit By"):
@@ -20,7 +20,7 @@ class SquantsKindsSuite extends CatsEffectSuite:
       for
         meter  <- kit.meterProvider.get("test")
         alg     = Otel4sCounterAlgebra[IO](meter)
-        c      <- alg.counter(ResponseSize)
+        c      <- alg.unsafeCounter(ResponseSize)
         _      <- alg.add(c, Kibibytes(2))
         points <- kit.collectMetrics
       yield
@@ -34,7 +34,7 @@ class SquantsKindsSuite extends CatsEffectSuite:
       for
         meter  <- kit.meterProvider.get("test")
         alg     = Otel4sCounterAlgebra[IO](meter)
-        c      <- alg.counter(BusyTime)
+        c      <- alg.unsafeCounter(BusyTime)
         _      <- alg.add(c, Milliseconds(1500))
         _      <- alg.add(c, Seconds(1))
         points <- kit.collectMetrics
@@ -52,7 +52,7 @@ class SquantsKindsSuite extends CatsEffectSuite:
       for
         meter  <- kit.meterProvider.get("test")
         alg     = Otel4sHistogramAlgebra[IO](meter)
-        h      <- alg.histogram(Latency)
+        h      <- alg.unsafeHistogram(Latency)
         _      <- alg.record(h, Milliseconds(100))
         _      <- alg.record(h, Seconds(2))
         points <- kit.collectMetrics

@@ -45,7 +45,7 @@ final case class Transition(
   * for
   *   rt  <- TestAlertRuntime.manual[IO](alerts)
   *   alg  = TestCounterAlgebra[IO](rt.recorder)
-  *   ctr <- alg.counter(WebhookHandlerResult)
+  *   ctr <- alg.unsafeCounter(WebhookHandlerResult)
   *   _   <- alg.add(ctr, 30L, invOk*)
   *   _   <- rt.advance(1.minute)
   *   s   <- rt.firing
@@ -78,7 +78,7 @@ trait TestAlertRuntime[F[_]]:
   /** Value of `signal` over `window` at the current time (including samples recorded at `now`). */
   def value(signal: Signal, window: FiniteDuration): F[Option[Double]]
 
-  /** Value of `signal` over `window` for every group of `keys` with base events in the window. */
+  /** Value of `signal` over `window` for every group of `keys` where every leaf has base events in its window. */
   def values(signal: Signal, window: FiniteDuration, keys: List[String]): F[Map[Map[String, String], Double]]
 
 object TestAlertRuntime:
@@ -139,7 +139,7 @@ object TestAlertRuntime:
 
     def values(signal: Signal, window: FiniteDuration, keys: List[String]): F[Map[Map[String, String], Double]] =
       ref.get.map { s =>
-        Evaluator.observedGroups(signal, keys, s.series, window, s.now).toList.flatMap { g =>
+        Evaluator.groupsWithData(signal, keys, s.series, window, s.now).toList.flatMap { g =>
           Evaluator.signal(signal, s.series, window, s.now, Group(keys, g)).map(g -> _)
         }.toMap
       }

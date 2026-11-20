@@ -49,10 +49,15 @@ trait Emitter:
   val histograms: HistogramAlgebra[IO]
 
   final def add[A, B](d: CounterDef[A])(value: B, labels: LabelValue[d.type]*)(using Accepts[A, B]): IO[Unit] =
-    counters.counter(d).flatMap(c => counters.add(c, value, labels*))
+    Emitter.orFail(counters.counter(d)).flatMap(c => counters.add(c, value, labels*))
 
   final def record[A, B](d: HistogramDef[A])(values: Seq[B], labels: LabelValue[d.type]*)(using Accepts[A, B]): IO[Unit] =
-    histograms.histogram(d).flatMap(h => values.traverse_(v => histograms.record(h, v, labels*)))
+    Emitter.orFail(histograms.histogram(d)).flatMap(h => values.traverse_(v => histograms.record(h, v, labels*)))
+
+object Emitter:
+  /** Fails with `IllegalArgumentException` when the definition is invalid. */
+  def orFail[A](created: Either[String, IO[A]]): IO[A] =
+    created.fold(e => IO.raiseError(IllegalArgumentException(e)), identity)
 
 /** One step of a scenario's timeline. Time only moves through [[Advance]], [[Expect]] and [[Hold]]. */
 enum Step:
@@ -73,8 +78,8 @@ enum Step:
   /** The value of `signal` over `window` is `expected` (`None`: the signal has no value). */
   case ExpectValue(signal: Signal, window: FiniteDuration, expected: Option[Double], tolerance: Tolerance)
 
-  /** The value of `signal` over `window` for every group of `by` with base events in the window is `expected`. */
-  case ExpectValues(signal: Signal, window: FiniteDuration, by: List[Label[?, ?]], expected: Map[Map[String, String], Double], tolerance: Tolerance)
+  /** The value of `signal` over `window` for every group of `by` where every leaf has base events is `expected`. */
+  case ExpectValues(signal: Signal, window: FiniteDuration, by: List[Signal.GroupBy], expected: Map[Map[String, String], Double], tolerance: Tolerance)
 
 object Step:
   def emit(run: Emitter => IO[Unit]): Step = Emit(run)
@@ -85,7 +90,7 @@ object Step:
   def expectValue(signal: Signal, window: FiniteDuration, expected: Option[Double], tolerance: Tolerance = Tolerance.Absolute(1e-6)): Step =
     ExpectValue(signal, window, expected, tolerance)
 
-  def expectValues(signal: Signal, window: FiniteDuration, tolerance: Tolerance, by: Label[?, ?]*)(expected: (Map[String, String], Double)*): Step =
+  def expectValues(signal: Signal, window: FiniteDuration, tolerance: Tolerance, by: Signal.GroupBy*)(expected: (Map[String, String], Double)*): Step =
     ExpectValues(signal, window, by.toList, expected.toMap, tolerance)
 
 /** A backend-neutral alerting scenario: alerts, a timeline of emissions and time steps, and the expected outcomes.

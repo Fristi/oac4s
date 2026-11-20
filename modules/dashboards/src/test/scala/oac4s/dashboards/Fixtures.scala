@@ -1,7 +1,7 @@
 package oac4s.dashboards
 
 import _root_.squants.time.{Milliseconds, Seconds, Time}
-import oac4s.{CounterDef, HistogramDef, LabelCodec, LabelKey, StringValued, ValueKind}
+import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, LabelKey, StringValued, ValueKind}
 import oac4s.alerts.*
 import oac4s.filter.*
 import oac4s.squants.SquantsKinds
@@ -35,8 +35,7 @@ object Requests extends CounterDef[Long]("http.requests", ValueKind.LongKind):
 object Latency
     extends HistogramDef[Time](
       "http.duration",
-      SquantsKinds.double(Seconds, "s"),
-      List(Milliseconds(100), Milliseconds(300), Seconds(1))
+      Buckets.unsafeFrom(SquantsKinds.double(Seconds, "s"))(Milliseconds(100), Milliseconds(300), Seconds(1))
     ):
   val route = label[Route]("route")
   val env   = label(EnvKey)

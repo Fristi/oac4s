@@ -97,7 +97,7 @@ object PromQL:
 
   /** Sum of the per-series increase (or rate) of the matching series, aggregated as `shape` says. */
   def aggregate(series: String, f: Filter[?], shape: Shape, extraBy: List[String] = Nil): String =
-    s"${shape.sum(extraBy)}(${shape.fn}(${selector(series, f, shape.scope)}[${shape.range.render}]))"
+    s"${shape.sum(extraBy)}(${shape.fn}(${selector(series, f, shape.scope)}[${shape.range.render}]${shape.offsetClause}))"
 
   /** Total increase of the matching series over the window. */
   def increase(series: String, f: Filter[?], window: FiniteDuration): String =
@@ -147,14 +147,21 @@ enum Range:
   * @param by        labels to keep apart (`sum by (...)`); empty sums everything into one series
   * @param scope     raw matchers added to every selector, e.g. dashboard variables (`env=~"$env"`)
   * @param perSecond `rate` (per second) instead of `increase` (per range)
+  * @param offset    how far in the past every selector looks (`offset`); zero for now
+  * @param expected  every group of `by`, for zero-filling grouped signals (`orZero`)
   */
 final case class Shape(
     range: Range,
     by: List[String] = Nil,
     scope: List[String] = Nil,
-    perSecond: Boolean = false
+    perSecond: Boolean = false,
+    offset: FiniteDuration = FiniteDuration(0, "s"),
+    expected: List[Map[String, String]] = Nil
 ):
   def fn: String = if perSecond then "rate" else "increase"
+
+  /** ` offset 7d`, or empty. */
+  def offsetClause: String = if offset.toMillis > 0 then s" offset ${PromQL.duration(offset)}" else ""
 
   /** `sum` or `sum by (k1, k2) `, ready to be followed by the parenthesised argument. */
   def sum(extraBy: List[String] = Nil): String = extraBy ++ by match

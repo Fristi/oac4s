@@ -4,7 +4,7 @@ import cats.data.Kleisli
 import cats.effect.{IO, Ref}
 import munit.CatsEffectSuite
 import oac4s.context.*
-import oac4s.{CounterDef, HistogramDef, LabelCodec, LabelKey, ValueKind}
+import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, LabelKey, ValueKind}
 import oac4s.alerts.testkit.{MetricRecorder, TestCounterAlgebra, TestHistogramAlgebra}
 import scala.concurrent.duration.*
 
@@ -16,7 +16,7 @@ val TenantKey = LabelKey[Tenant]("tenant")
 object Requests extends CounterDef[Long]("requests", ValueKind.LongKind):
   val tenant = label(TenantKey)
 
-object Latency extends HistogramDef[Double]("latency", ValueKind.DoubleKind, List(1.0)):
+object Latency extends HistogramDef[Double]("latency", Buckets.unsafeFrom(ValueKind.DoubleKind)(1.0)):
   val tenant = label(TenantKey)
 
 class LocalLabelScopeSuite extends CatsEffectSuite:
@@ -33,7 +33,7 @@ class LocalLabelScopeSuite extends CatsEffectSuite:
       alg   = TestCounterAlgebra[F](rec).withScope(scope)
       prog  =
         for
-          c <- alg.counter(Requests)
+          c <- alg.unsafeCounter(Requests)
           _ <- alg.inc(c)
           _ <- scope.scoped(TenantKey := Tenant.Acme)(alg.inc(c))
           _ <- scope.scoped(TenantKey := Tenant.Acme)(alg.inc(c, Requests.tenant := Tenant.Globex))
@@ -57,7 +57,7 @@ class LocalLabelScopeSuite extends CatsEffectSuite:
                  Kleisli.liftF(ref.update(_ :+ (metric -> labels)))
       scope = LocalLabelScope.fromLocal[F]
       hal   = TestHistogramAlgebra[F](rec).withScope(scope)
-      prog  = hal.histogram(Latency).flatMap(h => scope.scoped(TenantKey := Tenant.Acme)(hal.record(h, 2.0)))
+      prog  = hal.unsafeHistogram(Latency).flatMap(h => scope.scoped(TenantKey := Tenant.Acme)(hal.record(h, 2.0)))
       _   <- prog.run(ContextLabels.empty)
       ev  <- ref.get
     yield assertEquals(ev, Vector(

@@ -2,7 +2,7 @@ package oac4s.example.metrics
 
 import _root_.squants.energy.{Kilowatts, Power}
 import _root_.squants.time.{Milliseconds, Seconds, Time}
-import oac4s.{CounterDef, HistogramDef, LabelCodec, StringValued, ValueKind}
+import oac4s.{Buckets, CounterDef, HistogramDef, LabelCodec, StringValued, ValueKind}
 import oac4s.squants.SquantsKinds
 
 /** The example server's endpoints. */
@@ -26,8 +26,7 @@ enum Mailbox(val labelValue: String) extends StringValued derives LabelCodec:
 object HttpRequestDuration
     extends HistogramDef[Time](
       "http.server.request.duration",
-      SquantsKinds.double(Seconds, "s"),
-      List(Milliseconds(5), Milliseconds(25), Milliseconds(100), Milliseconds(250), Milliseconds(500), Seconds(1), Seconds(2)),
+      Buckets.unsafeFrom(SquantsKinds.double(Seconds, "s"))(Milliseconds(5), Milliseconds(25), Milliseconds(100), Milliseconds(250), Milliseconds(500), Seconds(1), Seconds(2)),
       Some("Duration of HTTP server requests")
     ):
   val route  = label[Route]("route")
@@ -37,8 +36,7 @@ object HttpRequestDuration
 object GeneratorPower
     extends HistogramDef[Power](
       "generator.power",
-      SquantsKinds.double(Kilowatts, "kW"),
-      List(Kilowatts(10), Kilowatts(25), Kilowatts(50), Kilowatts(75), Kilowatts(100), Kilowatts(110)),
+      Buckets.unsafeFrom(SquantsKinds.double(Kilowatts, "kW"))(Kilowatts(10), Kilowatts(25), Kilowatts(50), Kilowatts(75), Kilowatts(100), Kilowatts(110)),
       Some("Power output of a generator")
     ):
   val generator = label[Generator]("generator")

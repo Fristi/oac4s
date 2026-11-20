@@ -2,12 +2,12 @@ package oac4s.otel4s
 
 import cats.effect.IO
 import munit.CatsEffectSuite
-import oac4s.{HistogramDef, ValueKind}
+import oac4s.{Buckets, HistogramDef, ValueKind}
 import org.typelevel.otel4s.oteljava.testkit.metrics.MetricsTestkit
 import scala.jdk.CollectionConverters.*
 
 object Latency
-    extends HistogramDef[Double]("http.latency", ValueKind.DoubleKind.withUnit("s"), List(0.1, 0.5, 1.0), Some("Latency")):
+    extends HistogramDef[Double]("http.latency", Buckets.unsafeFrom(ValueKind.DoubleKind.withUnit("s"))(0.1, 0.5, 1.0), Some("Latency")):
   val route = label[Route]("route")
 
 class Otel4sHistogramAlgebraSuite extends CatsEffectSuite:
@@ -16,7 +16,7 @@ class Otel4sHistogramAlgebraSuite extends CatsEffectSuite:
       for
         meter  <- kit.meterProvider.get("test")
         alg     = Otel4sHistogramAlgebra[IO](meter)
-        h      <- alg.histogram(Latency)
+        h      <- alg.unsafeHistogram(Latency)
         _      <- alg.record(h, 0.05, Latency.route := Route.Home)
         _      <- alg.record(h, 0.7, Latency.route := Route.Home)
         _      <- alg.record(h, 2, Latency.route := Route.Home)

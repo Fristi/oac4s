@@ -21,7 +21,7 @@ class Otel4sCounterAlgebraSuite extends CatsEffectSuite:
       for
         meter  <- kit.meterProvider.get("test")
         alg     = Otel4sCounterAlgebra[IO](meter)
-        c      <- alg.counter(Requests)
+        c      <- alg.unsafeCounter(Requests)
         _      <- alg.add(c, 2L, Requests.route := Route.Home)
         _      <- alg.inc(c, Requests.route := Route.Home)
         points <- kit.collectMetrics

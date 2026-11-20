@@ -150,6 +150,7 @@ sealed abstract class MetricDef[A](
     val unit: Option[String] = None
 ):
   private val registered = ListBuffer.empty[Label[this.type, ?]]
+  private val duplicates = ListBuffer.empty[String]
 
   /** Declares a label whose values come from the closed set `V` (an enum deriving [[LabelCodec]]). */
   protected final def label[V](key: String)(using LabelCodec[V]): Label[this.type, V] =
@@ -159,10 +160,14 @@ sealed abstract class MetricDef[A](
   protected final def label[V](key: LabelKey[V]): Label[this.type, V] =
     register(new Label[this.type, V](key.key, Some(key))(using key.codec))
 
+  // Labels are `val`s in the metric's body, which can't return an error: duplicates are reported by `validate`.
   private def register[V](l: Label[this.type, V]): Label[this.type, V] =
-    require(!registered.exists(_.key == l.key), s"$name: duplicate label '${l.key}'")
-    registered += l
+    if registered.exists(_.key == l.key) then duplicates += l.key else registered += l
     l
+
+  /** `Left` if a label key is declared more than once. The algebras check this before creating an instrument. */
+  final def validate: Either[String, Unit] =
+    Either.cond(duplicates.isEmpty, (), s"$name: duplicate label ${duplicates.distinct.map(k => s"'$k'").mkString(", ")}")
 
   /** Labels declared on this metric, in declaration order. */
   final def labels: List[Label[this.type, ?]] = registered.toList
@@ -194,34 +199,46 @@ abstract class CounterDef[A](
 ) extends MetricDef[A](name, kind, description, unit):
   override def toString: String = s"CounterDef($name)"
 
-/** A histogram with explicit bucket boundaries, given in the metric's own type and converted with its [[kind]] (so
-  * `Milliseconds(50)` works for a histogram recorded in seconds). Created at runtime via
+/** Histogram bucket boundaries with the [[ValueKind]] they are recorded with. Given in the metric's own type and
+  * converted with the kind, so `Milliseconds(50)` works for a histogram recorded in seconds. Only created via
+  * [[Buckets.from]]: the converted boundaries are non-empty, finite and strictly increasing.
+  */
+final class Buckets[A] private (val kind: ValueKind[A], val bounds: Vector[Double]):
+  override def toString: String = s"Buckets(${bounds.mkString(", ")})"
+
+object Buckets:
+  def from[A](kind: ValueKind[A])(boundaries: A*): Either[String, Buckets[A]] =
+    val bounds = boundaries.iterator.map(kind.toDouble).toVector
+    if bounds.isEmpty then Left("histogram needs at least one bucket boundary")
+    else if !bounds.forall(java.lang.Double.isFinite) then Left(s"bucket boundaries must be finite, got ${bounds.mkString(", ")}")
+    else if !bounds.zip(bounds.drop(1)).forall(_ < _) then
+      Left(s"bucket boundaries must be strictly increasing, got ${bounds.mkString(", ")}")
+    else Right(new Buckets(kind, bounds))
+
+  /** Like [[from]], but throws `IllegalArgumentException` on invalid input. */
+  def unsafeFrom[A](kind: ValueKind[A])(boundaries: A*): Buckets[A] =
+    from(kind)(boundaries*).fold(e => throw IllegalArgumentException(e), identity)
+
+/** A histogram with explicit bucket boundaries, recorded with the [[Buckets.kind]]. Created at runtime via
   * [[HistogramAlgebra.histogram]].
   *
   * {{{
   * object RequestDuration
-  *     extends HistogramDef[Double]("http.server.duration", ValueKind.DoubleKind.withUnit("s"), List(0.05, 0.1, 0.3, 1.0)):
+  *     extends HistogramDef[Double](
+  *       "http.server.duration",
+  *       Buckets.unsafeFrom(ValueKind.DoubleKind.withUnit("s"))(0.05, 0.1, 0.3, 1.0)
+  *     ):
   *   val route = label[Route]("route")
   * }}}
-  *
-  * Throws `IllegalArgumentException` unless the boundaries are non-empty, finite and strictly increasing.
   */
 abstract class HistogramDef[A](
     name: String,
-    kind: ValueKind[A],
-    boundaries: List[A],
+    val buckets: Buckets[A],
     description: Option[String] = None,
     unit: Option[String] = None
-) extends MetricDef[A](name, kind, description, unit):
+) extends MetricDef[A](name, buckets.kind, description, unit):
   /** Upper bounds of the finite buckets, in the recorded unit. An implicit `+Inf` bucket follows the last one. */
-  final val bounds: Vector[Double] = boundaries.iterator.map(kind.toDouble).toVector
-
-  require(bounds.nonEmpty, s"$name: histogram needs at least one bucket boundary")
-  require(bounds.forall(java.lang.Double.isFinite), s"$name: bucket boundaries must be finite, got ${bounds.mkString(", ")}")
-  require(
-    bounds.zip(bounds.drop(1)).forall(_ < _),
-    s"$name: bucket boundaries must be strictly increasing, got ${bounds.mkString(", ")}"
-  )
+  final def bounds: Vector[Double] = buckets.bounds
 
   /** Each label set exports one series per bucket (including `+Inf`), plus `_sum` and `_count`. */
   override def maxSeries: BigInt = maxLabelSets * (bounds.size + 3)

@@ -23,8 +23,8 @@ trait Session extends Emitter:
   /** Value of `signal` over `window` now, computed the way the backend's alert queries compute it. */
   def value(signal: Signal, window: FiniteDuration): IO[Option[Double]]
 
-  /** Value of `signal` over `window` for every group of `keys` with base events in the window. */
-  def values(signal: Signal, window: FiniteDuration, keys: List[String]): IO[Map[Map[String, String], Double]]
+  /** Value of `signal` over `window` for every group of `by` where every leaf of the signal has base events. */
+  def values(signal: Signal, window: FiniteDuration, by: List[Signal.GroupBy]): IO[Map[Map[String, String], Double]]
 
   /** Extra time a real backend may need to reflect a change (ingestion, evaluation, state propagation). */
   def settle: FiniteDuration

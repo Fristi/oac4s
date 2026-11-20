@@ -4,7 +4,6 @@ import cats.effect.{IO, Resource}
 import io.circe.Json
 import oac4s.alerts.{Severity, Signal}
 import oac4s.alerts.conformance.*
-import oac4s.alerts.testkit.Evaluator
 import oac4s.otel4s.{Otel4sCounterAlgebra, Otel4sHistogramAlgebra}
 import oac4s.promql.{Range, Shape}
 import oac4s.promql.PromQLSignal as Q
@@ -21,7 +20,7 @@ import scala.concurrent.duration.*
   */
 final class GrafanaBackend(grafana: GrafanaHttp, otlpUrl: String) extends AlertBackend:
   private val renderer =
-    GrafanaAlertRenderer(GrafanaDatasource.Prometheus(LgtmStack.DatasourceUid), folderUid = GrafanaBackend.FolderUid, interval = Scenario.Interval)
+    GrafanaAlertRenderer.unsafeFrom(GrafanaDatasource.Prometheus(LgtmStack.DatasourceUid), folderUid = GrafanaBackend.FolderUid, interval = Scenario.Interval)
 
   def session(scenario: Scenario): Resource[IO, Session] =
     for
@@ -37,10 +36,10 @@ final class GrafanaBackend(grafana: GrafanaHttp, otlpUrl: String) extends AlertB
       def observe: IO[Set[Instance]]           = instances(scenario.alerts.map(a => a.id -> a).toMap)
       def value(signal: Signal, window: FiniteDuration): IO[Option[Double]] =
         query(oac4s.promql.PromQLSignal.signal(signal, window))
-      def values(signal: Signal, window: FiniteDuration, keys: List[String]): IO[Map[Map[String, String], Double]] =
-        val shape  = Shape(Range.Fixed(window), by = keys)
-        val (m, f) = Evaluator.base(signal)
-        val expr   = s"${Q.signal(signal, shape)} and on(${keys.mkString(", ")}) (${Q.events(m, f, shape)} > 0)"
+      def values(signal: Signal, window: FiniteDuration, by: List[Signal.GroupBy]): IO[Map[Map[String, String], Double]] =
+        val keys   = by.map(Signal.key)
+        val shape  = Shape(Range.Fixed(window), by = keys, expected = Signal.expectedGroups(by))
+        val expr   = s"${Q.unsafeSignal(signal, shape)} and on(${keys.mkString(", ")}) (${Q.present(signal, shape, "> 0")})"
         grouped(expr, keys)
       // OTLP export, ingestion and a 10s evaluation tick, plus Grafana updating the alert state.
       val settle: FiniteDuration    = 60.seconds

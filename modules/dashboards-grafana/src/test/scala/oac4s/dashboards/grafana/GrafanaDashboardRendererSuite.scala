@@ -86,3 +86,24 @@ class GrafanaDashboardRendererSuite extends munit.FunSuite:
     assertEquals(GrafanaDashboardRenderer.unit(ValueUnit.Measured(Some("By"))), "bytes")
     assertEquals(GrafanaDashboardRenderer.unit(ValueUnit.Measured(Some("{request}"))), "suffix: request")
     assertEquals(GrafanaDashboardRenderer.refId(27), "AB")
+
+  test("composite series: grouped by a shared key, orZero over the key's values, counts per window"):
+    import oac4s.alerts.Signal
+    val failed   = Signal.count(Requests)(Requests.outcome === Outcome.Failed)
+    val requests = Signal.count(Requests)(Filter.All())
+    val s        = Series.expr(failed.orZero / requests * 100)(TenantKey).withLegend("failed %")
+    val inc      = (f: String) => s"""sum by (tenant) (increase(http_requests_total{$f}[$$__rate_interval]))"""
+    val zero     = """(label_replace(vector(1), "tenant", "Acme", "", "") or label_replace(vector(1), "tenant", "Globex", "", "")) * 0"""
+    assertEquals(
+      PromQLSeries.expr(s, Nil),
+      s"""(((${inc("outcome=\"failed\"")} or ($zero)) / on(tenant) ${inc("")}) * 100)""".replace("{}", "")
+    )
+    assertEquals(PromQLSeries.legend(s), "failed % {{tenant}}")
+    assertEquals(s.unit, ValueUnit.Number)
+    assertEquals(Series.expr(Signal.perSecond(requests))().unit, ValueUnit.PerSecond)
+
+  test("composite series across metrics need shared keys"):
+    import oac4s.alerts.Signal
+    val s = Series.expr(Signal.count(Requests)(Filter.All()) / Signal.count(Jobs)(Filter.All()))(TenantKey)
+    val d = Dashboard.from("x", "x", rows = List(Row("r", List(Widget.TimeSeries("t", List(s))))))
+    assert(d.left.exists(_.contains("tenant is not a label of http.requests, jobs.run")), d)

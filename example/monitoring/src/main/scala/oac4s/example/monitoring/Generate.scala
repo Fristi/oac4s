@@ -15,10 +15,10 @@ object ExampleGrafana:
   val lockDir    = Path.of("example/grafana/generated")
 
   // Grafana evaluates on a 10s base tick; group intervals must be a multiple of it.
-  private val alerts     = GrafanaAlertRenderer(datasource, folderUid = folder.uid, interval = 10.seconds)
+  private val alerts     = GrafanaAlertRenderer.unsafeFrom(datasource, folderUid = folder.uid, interval = 10.seconds)
   private val dashboards = GrafanaDashboardRenderer(datasource)
 
-  val manifest: Manifest = Manifest(List(
+  val manifest: Manifest = Manifest.unsafeFrom(List(
     FolderResources(
       folder,
       dashboards = List(dashboards.renderJson(ExampleDashboard.dashboard)),

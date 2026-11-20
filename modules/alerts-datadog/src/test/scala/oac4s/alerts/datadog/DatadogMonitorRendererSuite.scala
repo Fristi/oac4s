@@ -115,3 +115,30 @@ class DatadogMonitorRendererSuite extends munit.FunSuite:
     assertEquals(option(count(OnMissingData.Resolve)).downField("notify_no_data").focus, None)
     assert(q(count(OnMissingData.Default)).contains("default_zero("))
     assertEquals(q(count(OnMissingData.NotifyNoData)), "sum(last_1h):sum:billing.webhook_result{outcome:failed}.as_count() > 5")
+
+  test("composite queries: formulas over the leaves, timeshift, functions and per-unit scaling"):
+    val failedQ = "sum:billing.webhook_result{outcome:failed}.as_count()"
+    assertEquals(q(weekOverWeek), s"sum(last_1h):($failedQ / timeshift($failedQ, -604800)) > 2")
+    assertEquals(
+      q(failurePercent),
+      s"sum(last_15m):clamp_max(((default_zero($failedQ) / sum:billing.webhook_result{*}.as_count()) * 100), 100) > 5"
+    )
+    assertEquals(
+      q(bytesPerRequest),
+      "sum(last_5m):(sum:billing.payload{*} by {handler}.as_count() / sum:billing.requests{*} by {handler}.as_count()) > 1000"
+    )
+    assertEquals(q(perMinute), "sum(last_5m):(sum:billing.webhook_result{*}.as_count() / 5) > 100")
+
+  test("composite leaves that are formulas are parenthesised"):
+    val s = Signal.const(1) - Signal.ratio(Results)(Filter.All(), Results.outcome === Outcome.Failed)
+    assertEquals(
+      DatadogQuery.signal(s, 5.minutes),
+      Right("sum(last_5m):(1 - (sum:billing.webhook_result{outcome:failed}.as_count() / sum:billing.webhook_result{*}.as_count()))")
+    )
+
+  test("composites mixing time aggregations are rejected"):
+    val mixed = Signal.count(Latency)(Filter.All()) + Signal.max(Latency)(Filter.All())
+    val r     = DatadogQuery.signal(mixed, 5.minutes)
+    assert(r.left.exists(_.contains("mixes sum, max")), r)
+    val p = Signal.quantile(Latency)(0.99, Filter.All()) - Signal.quantile(Latency)(0.5, Filter.All())
+    assertEquals(DatadogQuery.signal(p, 5.minutes), Right("percentile(last_5m):(p99:billing.webhook_duration{*} - p50:billing.webhook_duration{*})"))

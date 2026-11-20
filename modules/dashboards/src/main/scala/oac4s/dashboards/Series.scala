@@ -57,22 +57,26 @@ enum ValueUnit:
   case Fraction
   /** A value in the metric's own unit (UCUM, e.g. `s`, `By`), if known. */
   case Measured(ucum: Option[String])
+  /** A number without a known unit, e.g. an arithmetic composite of signals. */
+  case Number
 
 /** One plotted query: a [[Signal]] evaluated over time, optionally kept apart by labels of its metric.
   *
   * {{{
   * Series.rate(Requests)(Requests.route === Route.Home, Requests.outcome)    // req/s, one line per outcome
   * Series.of(Signal.quantile(Duration)(0.99, Filter.All()))(Duration.route)  // p99 per route
+  * Series.expr(Signal.sum(Bytes)(Filter.All()) / Signal.count(Requests)(Filter.All()))(Tenant)  // across metrics
   * }}}
   */
 final case class Series private (
     signal: Signal,
-    by: List[Label[?, ?]],
+    by: List[Signal.GroupBy],
     legend: Option[String],
     window: Window,
     perSecond: Boolean
 ):
-  def metric: MetricDef[?] = signal.metric
+  /** Metrics the signal reads. */
+  def metrics: List[MetricDef[?]] = signal.metrics
 
   /** Legend prefix, followed by the values of the [[by]] labels. */
   def withLegend(text: String): Series = copy(legend = Some(text))
@@ -81,18 +85,30 @@ final case class Series private (
   def over(window: FiniteDuration): Series = copy(window = Window.Fixed(window))
 
   def unit: ValueUnit = signal match
-    case _: Signal.Count[?]      => if perSecond then ValueUnit.PerSecond else ValueUnit.Events
-    case _: Signal.Fraction      => ValueUnit.Fraction
-    case m: Signal.Measure[?]    => ValueUnit.Measured(m.metric.effectiveUnit)
+    case _: Signal.Count[?]                   => if perSecond then ValueUnit.PerSecond else ValueUnit.Events
+    case _: Signal.Fraction                   => ValueUnit.Fraction
+    case m: Signal.Measure[?]                 => ValueUnit.Measured(m.metric.effectiveUnit)
+    case s: Signal.Sum[?, ?]                  => ValueUnit.Measured(s.metric.effectiveUnit)
+    case Signal.Per(_, u) if u.toSeconds == 1 => ValueUnit.PerSecond
+    case _                                    => ValueUnit.Number
 
 object Series:
   /** `signal` over time, one line per combination of the `by` labels (labels of the signal's own metric). A count
     * is the number of events per point's window; use [[rate]] for events per second.
     */
-  def of(signal: Signal)(by: Label[signal.Metric, ?]*): Series =
+  def of(signal: Signal.Leaf)(by: Label[signal.Metric, ?]*): Series =
     // Fractions and measures don't depend on the time unit, so they use the conventional `rate`.
-    val perSecond = !signal.isInstanceOf[Signal.Count[?]]
+    val perSecond = signal match
+      case _: Signal.Count[?] | _: Signal.Sum[?, ?] => false
+      case _                                       => true
     new Series(signal, by.toList, None, Window.Auto, perSecond)
+
+  /** A composite `signal` over time (see [[Signal]]), one line per combination of `by`: labels of its metric, or
+    * shared label keys every metric of the signal declares. Counts inside are per point's window; use
+    * [[Signal.perSecond]] for rates.
+    */
+  def expr(signal: Signal)(by: Signal.GroupBy*): Series =
+    new Series(signal, by.toList, None, Window.Auto, perSecond = false)
 
   /** Events of `metric` matching `filter` per second: counter increments, or histogram observations. */
   def rate(metric: MetricDef[?])(filter: Filter[metric.type], by: Label[metric.type, ?]*): Series =

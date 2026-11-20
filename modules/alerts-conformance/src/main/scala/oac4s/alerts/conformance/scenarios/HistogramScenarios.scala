@@ -1,6 +1,6 @@
 package oac4s.alerts.conformance.scenarios
 
-import oac4s.{HistogramDef, ValueKind}
+import oac4s.{Buckets, HistogramDef, ValueKind}
 import oac4s.alerts.*
 import oac4s.alerts.conformance.{Feature, Instance, Scenario}
 import oac4s.alerts.conformance.Step.*
@@ -13,7 +13,7 @@ object HistogramScenarios:
     final val Id = "histogram_alerts"
 
     object Latency
-        extends HistogramDef[Double](Scenario.metricPrefix(Id) + "latency", ValueKind.DoubleKind.withUnit("s"), List(0.1, 0.3, 1.0)):
+        extends HistogramDef[Double](Scenario.metricPrefix(Id) + "latency", Buckets.unsafeFrom(ValueKind.DoubleKind.withUnit("s"))(0.1, 0.3, 1.0)):
       val result = label[Result]("result")
 
     val p90 = Alert.Measure.unsafeFrom(

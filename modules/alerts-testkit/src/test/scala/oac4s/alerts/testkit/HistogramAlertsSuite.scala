@@ -3,7 +3,7 @@ package oac4s.alerts.testkit
 import cats.effect.IO
 import cats.syntax.all.*
 import munit.CatsEffectSuite
-import oac4s.{HistogramDef, ValueKind}
+import oac4s.{Buckets, HistogramDef, ValueKind}
 import oac4s.alerts.*
 import oac4s.filter.*
 import scala.concurrent.duration.*
@@ -14,8 +14,7 @@ final case class Millis(n: Long)
 object Duration
     extends HistogramDef[Millis](
       "job.duration",
-      ValueKind.DoubleKind.contramap[Millis](_.n / 1000.0).withUnit("s"),
-      List(Millis(100), Millis(300), Millis(1000))
+      Buckets.unsafeFrom(ValueKind.DoubleKind.contramap[Millis](_.n / 1000.0).withUnit("s"))(Millis(100), Millis(300), Millis(1000))
     ):
   val result = label[Result]("result")
 
@@ -67,7 +66,7 @@ class HistogramAlertsSuite extends CatsEffectSuite:
     for
       rt <- TestAlertRuntime.manual[IO](all)
       alg = TestHistogramAlgebra[IO](rt.recorder)
-      h  <- alg.histogram(Duration)
+      h  <- alg.unsafeHistogram(Duration)
     yield (rt, alg, h)
 
   test("histogram_quantile interpolates within buckets like Prometheus"):

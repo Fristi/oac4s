@@ -20,7 +20,7 @@ object TestkitBackend extends AlertBackend:
             case (k, _)                    => Instance(k.alertId, k.severity, k.group, InstanceState.Firing)
           }.toSet)
         def value(signal: Signal, window: FiniteDuration): IO[Option[Double]] = rt.value(signal, window)
-        def values(signal: Signal, window: FiniteDuration, keys: List[String]) = rt.values(signal, window, keys)
+        def values(signal: Signal, window: FiniteDuration, by: List[Signal.GroupBy]) = rt.values(signal, window, by.map(Signal.key))
         val settle: FiniteDuration    = Duration.Zero
         val pollEvery: FiniteDuration = Scenario.Interval
     }
