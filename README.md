@@ -12,8 +12,9 @@ tests alerts until there's an incident. oac4s keeps both in one place, and the c
 
 - **One source of truth.** A `CounterDef` is a pure description. It is used to create the runtime instrument
   and to declare alerts.
-- **Bounded cardinality by construction.** Label values come from closed enums (`derives LabelCodec`). Free-form
-  strings are deliberately unsupported, and `maxSeries` gives an upper bound on the number of series.
+- **Bounded cardinality by default.** Label values come from closed enums (`derives LabelCodec`), and `maxSeries`
+  gives an upper bound on the number of series. `label[String]` opts into an open label for values only known at
+  runtime (JVM pool or GC names); `maxSeries` is then `None`.
 - **Labels are scoped to their metric.** A label from one metric can't be used to record or filter another
   metric. That mistake fails to compile.
 - **Backend-neutral.** Both metrics and alerts are abstract models, with pluggable backends and renderers.
@@ -140,7 +141,7 @@ All library modules live under `modules/`; a runnable end-to-end example is in [
 
 | Module              | Purpose                                                                       | Status   |
 |---------------------|-------------------------------------------------------------------------------|----------|
-| `core`              | `CounterDef`, `HistogramDef`, `GaugeDef`, `UpDownCounterDef`, closed-set and shared (`LabelKey`) labels, and an algebra for each | ✅ |
+| `core`              | `CounterDef`, `HistogramDef`, `GaugeDef`, `UpDownCounterDef`, closed-set, open (`String`) and shared (`LabelKey`) labels, and an algebra for each | ✅ |
 | `context`           | Fills shared labels from the ambient scope (`LabelScope`, `withScope`)        | ✅       |
 | `otel4s`            | Metrics backend on [otel4s](https://github.com/typelevel/otel4s) (OTLP): counters, histograms, gauges and up-down counters | ✅ |
 | `squants`           | Typed metric values from [squants](https://github.com/typelevel/squants), any unit of measure | ✅ |
@@ -159,9 +160,15 @@ All library modules live under `modules/`; a runnable end-to-end example is in [
 | `dashboards`        | Backend-neutral dashboards: variables on shared label keys, widgets over signals | ✅    |
 | `dashboards-grafana`| Grafana dashboards via the Grafana Foundation SDK (Prometheus data sources)   | ✅       |
 | `grafana-provisioner` | Plan/apply a committed lock dir of dashboards and rule groups to Grafana over its HTTP API | ✅ |
+| `sbt-oac4s-semconv` | sbt plugin generating metric definitions from OpenTelemetry semantic convention YAML | ✅ |
+| `blocks/jvm-metrics` | JVM runtime metric definitions, generated from the semconv JVM model          | ✅       |
+| `blocks/jvm-alerts` | Configurable JVM alerts with sane defaults (heap after GC, GC overhead, CPU, ...) | ✅  |
+| `blocks/jvm-dashboard` | Configurable JVM dashboard with sane defaults                             | ✅       |
 | `prometheus`        | Native Prometheus client metrics backend                                      | planned  |
 | `datadog4s`         | Metrics backend on datadog4s                                                  | planned  |
 | `zio`               | `LabelScope` on `FiberRef`, metrics on zio-telemetry                          | planned  |
+
+See [blocks/README.md](blocks/README.md) for the semconv plugin and the JVM blocks.
 
 To add a metrics backend, implement `CounterAlgebra[F]`, `HistogramAlgebra[F]`, `GaugeAlgebra[F]` and
 `UpDownCounterAlgebra[F]`. To add an alert or dashboard target, implement
@@ -261,7 +268,8 @@ Alert.Measure.unsafeFrom(
 - A group has no data when it has fewer than `max(1, minEvents)` base events in the window. `onMissingData`
   mirrors Datadog's `on_missing_data`: `Default` (counts are zero, other signals keep their last state; the default
   for counts), `Resolve` (the default otherwise), `ShowNoData` and `NotifyNoData`. Expected groups are the cross
-  product of the labels' closed value sets, so a group that never reported counts as missing too.
+  product of the labels' closed value sets, so a group that never reported counts as missing too. Grouped by an open
+  (`String`) label, only observed groups exist: `ShowNoData`, `NotifyNoData` and `orZero` need closed labels.
 
 ## Composite signals
 
@@ -374,7 +382,8 @@ slightly from the testkit, which follows PromQL. `DatadogValidateSuite` checks e
 `dashboards-grafana` interprets them with the Grafana Foundation SDK.
 
 - **Variables** are built from shared `LabelKey`s, the same contextual dimensions `LabelScope` fills in (env,
-  tenant, ...). Their options are the key's closed value set, so no `label_values` query is needed. Every metric
+  tenant, ...). Their options are the key's closed value set, so no `label_values` query is needed; an open key
+  (`LabelKey[String]`) becomes a `label_values` query variable, narrowed by the variables before it. Every metric
   widget is filtered by every variable. `Dashboard.from` returns `Left` if a widget's metric has no label of that
   key, unless the widget lists it in `ignoreVariables`.
 - **Series** are a signal over time: `Series.rate(m)(filter, by*)` for events per second, `Series.of(signal)(by*)`

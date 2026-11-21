@@ -1,0 +1,107 @@
+# Blocks
+
+Ready-made metric definitions, alerts and dashboards for well-known instrumentation. Each block is a separate
+project, so you can take only what you need: the metrics with your own alerts, or the dashboard without the alerts.
+
+| Project              | Directory              | What                                                                       |
+|----------------------|------------------------|----------------------------------------------------------------------------|
+| `blocksJvmMetrics`   | `blocks/jvm-metrics`   | `JvmMemoryUsed`, `JvmGcDuration`, `JvmThreadCount`, ...: generated from the semconv JVM model |
+| `blocksJvmAlerts`    | `blocks/jvm-alerts`    | `JvmAlerts.from(JvmAlertsConfig(...))`, depends on `blocksJvmMetrics`       |
+| `blocksJvmDashboard` | `blocks/jvm-dashboard` | `JvmDashboard.from(JvmDashboardConfig(...))`, depends on `blocksJvmMetrics` |
+
+## JVM
+
+The metrics match what the [OpenTelemetry Java runtime-telemetry](https://typelevel.org/otel4s/how-to-metrics/register-jvm-runtime-metrics.html)
+instrumentation exports:
+
+```scala
+OtelJava.autoConfigured[IO]()
+  .flatTap(otel => Resource.fromAutoCloseable(IO(RuntimeTelemetry.create(otel.underlying))))
+  .use(otel => ...)
+```
+
+`jvm-metrics/semconv/` holds `metrics.yaml` and `registry.yaml` from
+[semantic-conventions v1.45.0](https://github.com/open-telemetry/semantic-conventions/tree/v1.45.0/model/jvm).
+To upgrade, replace both files and rebuild.
+
+- Enum attributes (`jvm.memory.type`, `jvm.thread.state`) become enums, `jvm.thread.daemon` a `Boolean`, and string
+  attributes (`jvm.gc.name`, `jvm.memory.pool.name`) open `String` labels.
+- Every metric also gets open `job` and `instance` labels: Prometheus' OTLP translation derives them from
+  `service.name` and `service.instance.id`. Alerts group by them and the dashboard filters on them.
+- Opt-in attributes (`jvm.gc.cause`) are left out.
+
+### Alerts
+
+```scala
+val alerts = JvmAlerts.unsafeFrom()                    // defaults
+val tuned  = JvmAlerts.unsafeFrom(JvmAlertsConfig(
+  labels      = Map("team" -> "platform"),
+  heapAfterGc = Some(AlertSettings(critical = 0.95, warning = Some(0.85))),
+  cpu         = None,                                  // disabled
+  threads     = Some(AlertSettings(critical = 2000))   // enabled
+))
+tuned.all                                              // List[Alert]
+```
+
+| Alert                   | Signal                                                    | Default                      |
+|-------------------------|-----------------------------------------------------------|------------------------------|
+| `jvm-heap-after-gc`     | heap used after the last GC / heap limit                  | warn 0.8, crit 0.9, 5m       |
+| `jvm-gc-overhead`       | seconds spent in GC per second of the window              | warn 0.1, crit 0.25, 5m      |
+| `jvm-cpu`               | average `jvm.cpu.recent_utilization`                      | warn 0.8, crit 0.95, 10m     |
+| `jvm-file-descriptors`  | open / max file descriptors                               | off                          |
+| `jvm-threads`           | live platform threads                                     | off                          |
+
+Each alert fires after its threshold has held for `pendingFor` (5 minutes). `jvm-file-descriptors` is off because
+runtime-telemetry only exports `jvm.file_descriptor.*` with its experimental metrics enabled.
+`AlertSettings.FileDescriptors` has suitable thresholds.
+
+### Dashboard
+
+```scala
+val dashboard = JvmDashboard.unsafeFrom(JvmDashboardConfig(
+  uid    = "orders-jvm",
+  title  = "Orders JVM",
+  alerts = alerts.all   // optional: an Alerts row with each alert's signal and thresholds
+))
+```
+
+Rows: Overview, Memory (heap and non-heap by pool, after-GC ratio), Garbage collection (rate, p99, heatmap, time in
+GC), Threads, CPU and Classes. `JvmRow.FileDescriptors` is opt-in, like the alert. The `job` and `instance`
+variables are Grafana `label_values` queries, `instance` narrowed by the selected `job`.
+
+## sbt-oac4s-semconv
+
+The plugin in `sbt-oac4s-semconv/` generates oac4s metric definitions from
+[OpenTelemetry semantic convention](https://github.com/open-telemetry/semantic-conventions/tree/main/model) YAML.
+This build loads it from source (`project/plugins.sbt`).
+
+```scala
+lazy val jvmMetrics = (project in file("jvm-metrics"))
+  .enablePlugins(oac4s.semconv.Oac4sSemconvPlugin)
+  .dependsOn(core)
+  .settings(
+    semconvSources              := Seq("metrics.yaml", "registry.yaml").map(baseDirectory.value / "semconv" / _),
+    semconvPackage              := "com.example.jvm",
+    semconvPrefix               := "Jvm",                // JvmAttributes, JvmMetrics
+    semconvStripAttributePrefix := "jvm.",               // JvmAttributes.MemoryType, JvmMemoryUsed.memoryType
+    semconvHistogramBuckets     := Map("jvm.gc.duration" -> Seq(0.01, 0.1, 1, 10)),
+    semconvExtraLabels          := Seq("job", "instance")
+  )
+```
+
+| Setting                       | Default                                    |                                              |
+|-------------------------------|--------------------------------------------|----------------------------------------------|
+| `semconvSources`              | none                                       | YAML files; `ref`s resolve across all of them |
+| `semconvPackage`              | required                                   |                                              |
+| `semconvPrefix`               | `Semconv`                                  | names `<prefix>Attributes` and `<prefix>Metrics` |
+| `semconvStripAttributePrefix` | empty                                      | dropped from label key and label names       |
+| `semconvStability`            | `stable`, `release_candidate`              | for metrics and attributes                   |
+| `semconvRequirementLevels`    | `required`, `conditionally_required`, `recommended` | attributes that become labels      |
+| `semconvHistogramBuckets`     | empty                                      | required for every histogram: the YAML has no bucket advice |
+| `semconvExtraLabels`          | none                                       | open string labels on every metric           |
+| `semconvMetrics`              | all                                        | only these metric names                      |
+
+The generator fails the build with a message for invalid input, such as an unknown `ref`, a histogram without
+buckets, or an int attribute that would become a label. `metric_value_type` picks `Long` or `Double`. Without it,
+counters and up-down counters are `Long`, gauges and histograms `Double`. Deprecated metrics and enum members are
+skipped. `cd sbt-oac4s-semconv && sbt test` runs the generator's tests.

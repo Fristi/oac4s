@@ -100,6 +100,14 @@ sealed trait Signal:
   final def clampMin(k: Double): Signal = Signal.Apply(Signal.Fn.ClampMin(k), this)
   final def clampMax(k: Double): Signal = Signal.Apply(Signal.Fn.ClampMax(k), this)
 
+  /** Whether some part is under [[orZero]], which needs every group spelled out: closed grouping labels. */
+  final def usesOrZero: Boolean = this match
+    case Signal.Apply(Signal.Fn.OrZero, _) => true
+    case Signal.Apply(_, a)                => a.usesOrZero
+    case Signal.Binary(_, a, b)            => a.usesOrZero || b.usesOrZero
+    case Signal.Shift(a, _)                => a.usesOrZero
+    case _                                 => false
+
   /** Zero wherever the signal has no value (in every group the query evaluates). */
   final def orZero: Signal = Signal.Apply(Signal.Fn.OrZero, this)
 
@@ -114,15 +122,17 @@ object Signal:
     case l: Label[?, ?] => l.key
     case k: LabelKey[?] => k.key
 
-  /** Encoded values `g` can take. */
-  def values(g: GroupBy): List[String] = g match
+  /** Encoded values `g` can take; `None` for an open label. */
+  def values(g: GroupBy): Option[List[String]] = g match
     case l: Label[?, ?] => l.codec.encodedValues
     case k: LabelKey[?] => k.codec.encodedValues
 
-  /** Every group of `by`: the cross product of the value sets. A single empty group when `by` is empty. */
-  def expectedGroups(by: List[GroupBy]): List[Map[String, String]] =
-    by.foldLeft(List(Map.empty[String, String])) { (acc, g) =>
-      for m <- acc; v <- values(g) yield m + (key(g) -> v)
+  /** Every group of `by`: the cross product of the value sets. A single empty group when `by` is empty. `None` if
+    * a label is open: its groups are only known once observed.
+    */
+  def expectedGroups(by: List[GroupBy]): Option[List[Map[String, String]]] =
+    by.foldLeft(Option(List(Map.empty[String, String]))) { (acc, g) =>
+      for ms <- acc; vs <- values(g) yield for m <- ms; v <- vs yield m + (key(g) -> v)
     }
 
   /** The base data of a leaf (events, or values of a level metric), evaluated `shift` in the past. */

@@ -99,7 +99,7 @@ object TestAlertRuntime:
     if errors.nonEmpty then Sync[F].raiseError(IllegalArgumentException(errors.mkString("; ")))
     else
       val initial =
-        (for a <- alerts; g <- a.expectedGroups; (sev, _) <- a.thresholds yield InstanceKey(a.id, sev, g) -> AlertState.Inactive).toMap
+        (for a <- alerts; g <- a.expectedGroups.getOrElse(Nil); (sev, _) <- a.thresholds yield InstanceKey(a.id, sev, g) -> AlertState.Inactive).toMap
       Ref.of[F, State](State(Duration.Zero, Map.empty, initial, Vector.empty)).map(new Impl(alerts, evaluationInterval, _))
 
   private final class Impl[F[_]: Sync](alerts: List[Alert], interval: FiniteDuration, ref: Ref[F, State])
@@ -159,7 +159,7 @@ object TestAlertRuntime:
       // Ticks are strictly after the time samples were recorded at, so every sample in `s.series` precedes `at`.
       alerts.foldLeft(s) { (st, alert) =>
         val keys   = alert.groupKeys
-        val groups = (alert.expectedGroups ++ Evaluator.observedGroups(alert.signal, keys, st.series, alert.window, at)).distinct
+        val groups = (alert.expectedGroups.getOrElse(Nil) ++ Evaluator.observedGroups(alert.signal, keys, st.series, alert.window, at)).distinct
         val zeroed = alert.signal.isInstanceOf[Signal.Count[?]] && alert.onMissingData == OnMissingData.Default
         groups.foldLeft(st) { (st, g) =>
           val group   = Group(keys, g)

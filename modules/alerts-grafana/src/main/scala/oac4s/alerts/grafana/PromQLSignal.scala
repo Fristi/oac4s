@@ -27,7 +27,9 @@ object PromQLSignal:
     alert.signal match
       case c: Signal.Count[?] if alert.onMissingData == OnMissingData.Default =>
         val v = Q.unsafeSignal(c, sh) // ungrouped: `or vector(0)`
-        RuleQuery(if alert.groupBy.isEmpty then v else s"($v or (${Q.expectedGroups(alert.expectedGroups)} * 0))", threshold)
+        // Grouped by an open label, only groups with series exist: nothing to zero-fill.
+        val filled = alert.expectedGroups.filter(_ => alert.groupBy.nonEmpty).map(gs => s"($v or (${Q.expectedGroups(gs)} * 0))")
+        RuleQuery(filled.getOrElse(v), threshold)
       case Signal.Count(m, f) =>
         RuleQuery(PromQL.aggregate(PrometheusNaming.eventsName(m), f, sh) + gate, threshold)
       case Signal.Max(h, f) =>
@@ -36,15 +38,17 @@ object PromQLSignal:
       case s =>
         RuleQuery(Q.unsafeSignal(s, sh) + gate, threshold)
 
-  /** One series per expected group without data, valued 1. Empty when every group has data. */
+  /** One series per expected group without data, valued 1. Empty when every group has data. Only for closed
+    * groupBy labels, which [[Alert]] checks for the no-data modes.
+    */
   def missing(alert: Alert): String =
-    s"${Q.expectedGroups(alert.expectedGroups)} unless ${on(alert)} (${present(alert)})"
+    s"${Q.expectedGroups(alert.expectedGroups.getOrElse(Nil))} unless ${on(alert)} (${present(alert)})"
 
   /** Base events per group, at least `max(1, minEvents)` of them, for every leaf of the signal. */
   def present(alert: Alert): String =
     Q.present(alert.signal, shape(alert), alert.minEvents.fold("> 0")(n => s">= $n"))
 
   private def shape(alert: Alert) =
-    Shape(Range.Fixed(alert.window), by = alert.groupKeys, expected = alert.expectedGroups)
+    Shape(Range.Fixed(alert.window), by = alert.groupKeys.map(PrometheusNaming.labelName), expected = alert.expectedGroups)
 
-  private def on(alert: Alert) = s"on(${alert.groupKeys.mkString(", ")})"
+  private def on(alert: Alert) = s"on(${alert.groupKeys.map(PrometheusNaming.labelName).mkString(", ")})"

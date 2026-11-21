@@ -2,7 +2,7 @@ package oac4s.dashboards.grafana
 
 import com.grafana.foundation.cog.Builder
 import com.grafana.foundation.common.{BigValueGraphMode, GraphThresholdsStyleConfigBuilder, GraphThresholdsStyleMode, HeatmapCellLayout, ReduceDataOptionsBuilder}
-import com.grafana.foundation.dashboard.{CustomVariableBuilder, DashboardBuilder, DashboardDashboardTimeBuilder, GridPos, Panel, RowBuilder, StringOrArrayOfString, StringOrMap, ThresholdsConfigBuilder, ThresholdsMode, VariableOption, Dashboard as GDashboard, Threshold as GThreshold}
+import com.grafana.foundation.dashboard.{CustomVariableBuilder, QueryVariableBuilder, VariableModel, VariableRefresh, VariableSort, DashboardBuilder, DashboardDashboardTimeBuilder, GridPos, Panel, RowBuilder, StringOrArrayOfString, StringOrMap, ThresholdsConfigBuilder, ThresholdsMode, VariableOption, Dashboard as GDashboard, Threshold as GThreshold}
 import com.grafana.foundation.heatmap.{FilterValueRangeBuilder, HeatmapColorMode, HeatmapColorOptionsBuilder, HeatmapColorScale, HeatmapPanelBuilder, RowsHeatmapOptionsBuilder, YAxisConfigBuilder}
 import com.grafana.foundation.stat.StatPanelBuilder
 import com.grafana.foundation.text.{TextMode, TextPanelBuilder}
@@ -17,7 +17,8 @@ import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters.*
 
 /** Renders a [[Dashboard]] with the Grafana Foundation SDK. Every widget queries `datasource` in its own language
-  * (see [[SeriesQuery]]); dashboard variables become custom variables listing the label key's closed value set.
+  * (see [[SeriesQuery]]); dashboard variables become custom variables listing the label key's closed value set, or query variables
+  * looking up the values of an open key.
   *
   * Widgets are placed explicitly: each row starts on a new line, widgets flow left to right and wrap at 24
   * columns, so the output is deterministic.
@@ -26,6 +27,14 @@ final class GrafanaDashboardRenderer[D <: GrafanaDatasource](datasource: D)(usin
     extends DashboardRenderer[GDashboard]:
   import GrafanaDashboardRenderer.*
 
+  /** `v` as a Grafana variable: its closed values, or a lookup on the dashboard's metrics for an open key. */
+  private def variable(d: Dashboard, v: Variable[?], before: List[Variable[?]]): Builder[VariableModel] =
+    v.options match
+      case Some(values) => GrafanaDashboardRenderer.variable(v, values)
+      case None =>
+        val metrics = d.rows.flatMap(_.widgets).filter(w => d.variablesFor(w).exists(_ eq v)).flatMap(_.metrics)
+        GrafanaDashboardRenderer.queryVariable(v, datasource, query.variableValues(datasource, v, metrics, before))
+
   def render(d: Dashboard): GDashboard =
     val builder = DashboardBuilder(d.title)
       .uid(d.uid)
@@ -33,7 +42,7 @@ final class GrafanaDashboardRenderer[D <: GrafanaDatasource](datasource: D)(usin
       .time(DashboardDashboardTimeBuilder().from(s"now-${PromQL.duration(d.timeRange)}").to("now"))
     d.description.foreach(builder.description)
     d.refresh.foreach(r => builder.refresh(PromQL.duration(r)))
-    d.variables.foreach(v => builder.withVariable(variable(v)))
+    d.variables.zipWithIndex.foreach((v, i) => builder.withVariable(variable(d, v, d.variables.take(i))))
 
     var y  = 0
     var id = 0
@@ -180,24 +189,42 @@ object GrafanaDashboardRenderer:
     ThresholdsConfigBuilder().mode(ThresholdsMode.ABSOLUTE).steps(steps.asJava)
 
   /** A custom variable listing the key's closed value set; `All` matches any value (`.*`). */
-  def variable(v: Variable[?]): CustomVariableBuilder =
+  def variable(v: Variable[?], values: List[String]): CustomVariableBuilder =
     val all      = Option.when(v.includeAll)(option("All", "$__all", selected = false))
-    val selected = if v.defaultValues.nonEmpty then v.defaultValues.toSet else if v.includeAll then Set.empty else v.options.take(1).toSet
-    val options  = all.toList ++ v.options.map(o => option(o, o, selected(o)))
-    val current =
-      if selected.isEmpty then option("All", "$__all", selected = true)
-      else if v.multi then
-        val vs = StringOrArrayOfString.createArrayOfString(v.options.filter(selected).asJava)
-        VariableOption(true, vs, vs)
-      else option(selected.head, selected.head, selected = true)
+    val selected = if v.defaultValues.nonEmpty then v.defaultValues.toSet else if v.includeAll then Set.empty else values.take(1).toSet
+    val options  = all.toList ++ values.map(o => option(o, o, selected(o)))
+    val current  = currentOption(v, values.filter(selected))
     CustomVariableBuilder(v.name)
       .label(v.title)
-      .values(StringOrMap.createString(v.options.map(_.replace(",", "\\,")).mkString(",")))
+      .values(StringOrMap.createString(values.map(_.replace(",", "\\,")).mkString(",")))
       .multi(v.multi)
       .includeAll(v.includeAll)
       .allValue(".*")
       .options(options.asJava)
       .current(current)
+
+  /** A query variable looking up an open key's values with `query`, refreshed with the time range. Defaults are
+    * preselected; without them `All` (or the first value Grafana finds, without `includeAll`).
+    */
+  def queryVariable(v: Variable[?], datasource: GrafanaDatasource, query: String): QueryVariableBuilder =
+    val b = QueryVariableBuilder(v.name)
+      .label(v.title)
+      .datasource(datasource.ref)
+      .query(StringOrMap.createString(query))
+      .definition(query)
+      .refresh(VariableRefresh.ON_TIME_RANGE_CHANGED)
+      .sort(VariableSort.ALPHABETICAL_ASC)
+      .multi(v.multi)
+      .includeAll(v.includeAll)
+      .allValue(".*")
+    if v.defaultValues.nonEmpty || v.includeAll then b.current(currentOption(v, v.defaultValues)) else b
+
+  private def currentOption(v: Variable[?], selected: List[String]): VariableOption =
+    if selected.isEmpty then option("All", "$__all", selected = true)
+    else if v.multi then
+      val vs = StringOrArrayOfString.createArrayOfString(selected.asJava)
+      VariableOption(true, vs, vs)
+    else option(selected.head, selected.head, selected = true)
 
   private def option(text: String, value: String, selected: Boolean): VariableOption =
     VariableOption(selected, StringOrArrayOfString.createString(text), StringOrArrayOfString.createString(value))

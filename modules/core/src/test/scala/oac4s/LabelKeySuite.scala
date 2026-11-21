@@ -15,7 +15,7 @@ class LabelKeySuite extends munit.FunSuite:
   test("labels from a shared key are ordinary labels that remember their key"):
     assertEquals(Requests.labels.map(_.key), List("tenant"))
     assertEquals(Requests.tenant.shared, Some(TenantKey))
-    assertEquals(Requests.maxSeries, BigInt(3))
+    assertEquals(Requests.maxSeries, Some(BigInt(3)))
     assertEquals((Requests.tenant := Tenant.Acme).toPair, "tenant" -> "Acme")
 
   test("a shared key clashing with a declared label is rejected"):

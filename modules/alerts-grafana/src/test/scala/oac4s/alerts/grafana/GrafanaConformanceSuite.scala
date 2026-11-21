@@ -5,7 +5,7 @@ import io.circe.Json
 import oac4s.alerts.{Severity, Signal}
 import oac4s.alerts.conformance.*
 import oac4s.otel4s.{Otel4sCounterAlgebra, Otel4sGaugeAlgebra, Otel4sHistogramAlgebra, Otel4sUpDownCounterAlgebra}
-import oac4s.promql.{Range, Shape}
+import oac4s.promql.{PrometheusNaming, Range, Shape}
 import oac4s.promql.PromQLSignal as Q
 import org.typelevel.otel4s.oteljava.OtelJava
 import java.net.URLEncoder
@@ -40,8 +40,8 @@ final class GrafanaBackend(grafana: GrafanaHttp, otlpUrl: String) extends AlertB
         query(oac4s.promql.PromQLSignal.signal(signal, window))
       def values(signal: Signal, window: FiniteDuration, by: List[Signal.GroupBy]): IO[Map[Map[String, String], Double]] =
         val keys   = by.map(Signal.key)
-        val shape  = Shape(Range.Fixed(window), by = keys, expected = Signal.expectedGroups(by))
-        val expr   = s"${Q.unsafeSignal(signal, shape)} and on(${keys.mkString(", ")}) (${Q.present(signal, shape, "> 0")})"
+        val shape  = Shape(Range.Fixed(window), by = keys.map(PrometheusNaming.labelName), expected = Signal.expectedGroups(by))
+        val expr   = s"${Q.unsafeSignal(signal, shape)} and on(${shape.by.mkString(", ")}) (${Q.present(signal, shape, "> 0")})"
         grouped(expr, keys)
       // OTLP export, ingestion and a 10s evaluation tick, plus Grafana updating the alert state.
       val settle: FiniteDuration    = 60.seconds
@@ -71,7 +71,7 @@ final class GrafanaBackend(grafana: GrafanaHttp, otlpUrl: String) extends AlertB
           sev   <- labels.get("severity").flatMap(GrafanaBackend.severity)
         yield
           val noData = labels.get(GrafanaAlertRenderer.StateLabel).contains("nodata")
-          Instance(alert.id, sev, labels.view.filterKeys(alert.groupKeys.contains).toMap, if noData then InstanceState.NoData else state)
+          Instance(alert.id, sev, GrafanaBackend.group(labels, alert.groupKeys), if noData then InstanceState.NoData else state)
       }.toSet
     }
 
@@ -84,7 +84,7 @@ final class GrafanaBackend(grafana: GrafanaHttp, otlpUrl: String) extends AlertB
           val c      = r.hcursor
           val labels = c.downField("metric").as[Map[String, String]].getOrElse(Map.empty)
           c.downField("value").downN(1).as[String].toOption.flatMap(_.toDoubleOption).filterNot(_.isNaN)
-            .map(labels.view.filterKeys(keys.contains).toMap -> _)
+            .map(GrafanaBackend.group(labels, keys) -> _)
         }.toMap
       }
 
@@ -103,6 +103,10 @@ final class GrafanaBackend(grafana: GrafanaHttp, otlpUrl: String) extends AlertB
 
 object GrafanaBackend:
   val FolderUid = "oac4s-conformance"
+
+  /** The values of `keys` among Prometheus `labels`, which store each key under its sanitized name. */
+  def group(labels: Map[String, String], keys: List[String]): Map[String, String] =
+    keys.flatMap(k => labels.get(PrometheusNaming.labelName(k)).map(k -> _)).toMap
 
   /** Grafana reports `Alerting`, `Alerting (NoData)`, `NoData`, `Pending`, `Normal`, ... */
   def state(s: String): Option[InstanceState] =

@@ -65,18 +65,22 @@ object ValueKind:
 trait StringValued:
   def labelValue: String
 
-/** Encoding of a **closed** set of label values. To keep metric cardinality bounded, the only way to obtain an
-  * instance is `derives LabelCodec` on an enum (or sealed hierarchy) whose cases are all singletons; free-form
-  * strings are deliberately not supported.
+/** Encoding of a label's values. Either **closed**, from `derives LabelCodec` on an enum (or sealed hierarchy) whose
+  * cases are all singletons, or **open**: any `String` (the given [[LabelCodec.string]]). Prefer closed sets: they
+  * bound the metric's cardinality and let backends spell out every group. Open labels suit values only known at
+  * runtime, such as JVM memory pool or GC names; their groups are the ones observed. `Boolean` is closed
+  * (`"false"`, `"true"`).
   */
 sealed trait LabelCodec[V]:
-  /** Every value this label can take, in declaration order. */
-  def values: List[V]
+  /** Every value this label can take, in declaration order; `None` for an open label. */
+  def values: Option[List[V]]
   def encode(value: V): String
-  final def encodedValues: List[String] = values.map(encode)
+  final def encodedValues: Option[List[String]] = values.map(_.map(encode))
+  final def isOpen: Boolean                      = values.isEmpty
 
 object LabelCodec:
-  private final class Closed[V] private (val values: List[V], enc: V => String) extends LabelCodec[V]:
+  private final class Closed[V] private (vs: List[V], enc: V => String) extends LabelCodec[V]:
+    def values: Option[List[V]]  = Some(vs)
     def encode(value: V): String = enc(value)
 
   private object Closed:
@@ -87,6 +91,16 @@ object LabelCodec:
         new Closed(values, enc),
         s"label values must be unique, duplicated: ${dupes.mkString(", ")}"
       )
+
+  private object Open extends LabelCodec[String]:
+    def values: Option[List[String]]  = None
+    def encode(value: String): String = value
+
+  /** Any string, recorded as is. Unbounded: keep the values low-cardinality. */
+  given string: LabelCodec[String] = Open
+
+  /** `false` and `true`, encoded as `"false"` and `"true"`. */
+  given boolean: LabelCodec[Boolean] = closed(List(false, true), _.toString)
 
   /** Not public API: only reachable through [[derived]]. Public-in-bytecode so the inline expansion can call it.
     * Throws `IllegalArgumentException` on duplicate encoded values, since a `derives` clause has no way to report
@@ -173,12 +187,13 @@ sealed abstract class MetricDef[A](
   final def labels: List[Label[this.type, ?]] = registered.toList
 
   /** Upper bound on the number of label sets this metric can produce: each label is either absent or one of its
-    * values.
+    * values. `None` (unbounded) if a label is open.
     */
-  final def maxLabelSets: BigInt = labels.map(l => BigInt(l.codec.values.size + 1)).product
+  final def maxLabelSets: Option[BigInt] =
+    labels.foldLeft(Option(BigInt(1)))((acc, l) => acc.zip(l.codec.values).map((n, vs) => n * (vs.size + 1)))
 
-  /** Upper bound on the number of time series this metric can produce. */
-  def maxSeries: BigInt = maxLabelSets
+  /** Upper bound on the number of time series this metric can produce. `None` (unbounded) if a label is open. */
+  def maxSeries: Option[BigInt] = maxLabelSets
 
   /** The unit the metric is exported with: the explicit [[unit]] if set, otherwise the one carried by [[kind]]. */
   final def effectiveUnit: Option[String] = unit.orElse(kind.unit)
@@ -293,6 +308,6 @@ abstract class HistogramDef[A](
   final def bounds: Vector[Double] = buckets.bounds
 
   /** Each label set exports one series per bucket (including `+Inf`), plus `_sum` and `_count`. */
-  override def maxSeries: BigInt = maxLabelSets * (bounds.size + 3)
+  override def maxSeries: Option[BigInt] = maxLabelSets.map(_ * (bounds.size + 3))
 
   override def toString: String = s"HistogramDef($name)"

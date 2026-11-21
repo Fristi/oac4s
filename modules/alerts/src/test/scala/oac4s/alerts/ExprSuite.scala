@@ -27,7 +27,7 @@ class ExprSuite extends munit.FunSuite:
   test("cross-metric expressions group by shared label keys"):
     val a = expr(conversion, List(ChannelKey)).fold(e => fail(e), identity)
     assertEquals(a.groupKeys, List("channel"))
-    assertEquals(a.expectedGroups.size, Channel.values.length)
+    assertEquals(a.expectedGroups.map(_.size), Some(Channel.values.length))
     assertEquals(a.signal.metrics.map(_.name), List("carts", "visits"))
 
   test("a metric's own label only groups expressions over that metric"):

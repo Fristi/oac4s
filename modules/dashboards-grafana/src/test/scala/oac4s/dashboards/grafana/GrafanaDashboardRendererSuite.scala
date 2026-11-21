@@ -123,3 +123,20 @@ class GrafanaDashboardRendererSuite extends munit.FunSuite:
       """sum by (route) (last_over_time(http_connections{env=~"$env",tenant=~"$tenant"}[$__rate_interval]))"""
     )
     assertEquals(q.downField("targets").downN(0).get[String]("legendFormat"), Right("last http.connections {{route}}"))
+
+class GrafanaOpenVariableSuite extends munit.FunSuite:
+  private val renderer = GrafanaDashboardRenderer(GrafanaDatasource.Prometheus("prom"))
+  private val JobKey   = oac4s.LabelKey[String]("service.job")
+
+  object Heap extends oac4s.GaugeDef[Long]("heap.used", oac4s.ValueKind.LongKind, unit = Some("By")):
+    val env = label(EnvKey)
+    val job = label(JobKey)
+
+  test("an open key becomes a query variable over the dashboard's metrics, narrowed by earlier variables"):
+    val s = Series.of(oac4s.signal.Signal.last(Heap)(Filter.All()))(Heap.job)
+    val d = Dashboard.unsafeFrom("heap", "Heap", List(Row("r", List(Widget.TimeSeries("Heap", List(s))))), variables = List(Variable(EnvKey), Variable(JobKey)))
+    val vars = parse(renderer.renderJson(d)).fold(throw _, identity).hcursor.downField("templating").downField("list").values.get.toList
+    val job  = vars.find(_.hcursor.get[String]("name").contains("service_job")).get.hcursor
+    assertEquals(job.get[String]("type"), Right("query"))
+    assertEquals(job.get[String]("query"), Right("label_values({__name__=~\"heap_used_bytes\",env=~\"$env\"}, service_job)"))
+    assert(vars.exists(_.hcursor.get[String]("type").contains("custom")))

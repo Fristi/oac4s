@@ -1,0 +1,366 @@
+{
+  "folderUid" : "oac4s-example-jvm",
+  "interval" : 60,
+  "rules" : [ {
+    "annotations" : {
+      "summary" : "JVM heap used after GC (fraction of the limit)",
+      "threshold" : "0.8"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "(sum by (job, instance) (last_over_time(jvm_memory_used_after_last_gc_bytes{jvm_memory_type=\"heap\"}[5m])) / on(job, instance) sum by (job, instance) (last_over_time(jvm_memory_limit_bytes{jvm_memory_type=\"heap\"}[5m]))) and on(job, instance) ((count by (job, instance) (last_over_time(jvm_memory_used_after_last_gc_bytes{jvm_memory_type=\"heap\"}[5m])) > 0) and on(job, instance) (count by (job, instance) (last_over_time(jvm_memory_limit_bytes{jvm_memory_type=\"heap\"}[5m])) > 0))",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.8 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-jvm",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "jvm-heap-after-gc"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "jvm",
+    "title" : "jvm-heap-after-gc warning",
+    "uid" : "jvm-heap-after-gc-warning"
+  }, {
+    "annotations" : {
+      "summary" : "JVM heap used after GC (fraction of the limit)",
+      "threshold" : "0.9"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "(sum by (job, instance) (last_over_time(jvm_memory_used_after_last_gc_bytes{jvm_memory_type=\"heap\"}[5m])) / on(job, instance) sum by (job, instance) (last_over_time(jvm_memory_limit_bytes{jvm_memory_type=\"heap\"}[5m]))) and on(job, instance) ((count by (job, instance) (last_over_time(jvm_memory_used_after_last_gc_bytes{jvm_memory_type=\"heap\"}[5m])) > 0) and on(job, instance) (count by (job, instance) (last_over_time(jvm_memory_limit_bytes{jvm_memory_type=\"heap\"}[5m])) > 0))",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.9 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-jvm",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "jvm-heap-after-gc"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "jvm",
+    "title" : "jvm-heap-after-gc critical",
+    "uid" : "jvm-heap-after-gc-critical"
+  }, {
+    "annotations" : {
+      "summary" : "JVM time spent in GC (fraction)",
+      "threshold" : "0.1"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "(sum by (job, instance) (increase(jvm_gc_duration_seconds_sum[5m])) / 300) and on(job, instance) (sum by (job, instance) (increase(jvm_gc_duration_seconds_count[5m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.1 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-jvm",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "jvm-gc-overhead"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "jvm",
+    "title" : "jvm-gc-overhead warning",
+    "uid" : "jvm-gc-overhead-warning"
+  }, {
+    "annotations" : {
+      "summary" : "JVM time spent in GC (fraction)",
+      "threshold" : "0.25"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "(sum by (job, instance) (increase(jvm_gc_duration_seconds_sum[5m])) / 300) and on(job, instance) (sum by (job, instance) (increase(jvm_gc_duration_seconds_count[5m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.25 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-jvm",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "jvm-gc-overhead"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "jvm",
+    "title" : "jvm-gc-overhead critical",
+    "uid" : "jvm-gc-overhead-critical"
+  }, {
+    "annotations" : {
+      "summary" : "JVM process CPU utilization",
+      "threshold" : "0.8 1"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "sum by (job, instance) (avg_over_time(jvm_cpu_recent_utilization_ratio[10m])) and on(job, instance) (count by (job, instance) (last_over_time(jvm_cpu_recent_utilization_ratio[10m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 600,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.8 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 600,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-jvm",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "jvm-cpu"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "jvm",
+    "title" : "jvm-cpu warning",
+    "uid" : "jvm-cpu-warning"
+  }, {
+    "annotations" : {
+      "summary" : "JVM process CPU utilization",
+      "threshold" : "0.95 1"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "sum by (job, instance) (avg_over_time(jvm_cpu_recent_utilization_ratio[10m])) and on(job, instance) (count by (job, instance) (last_over_time(jvm_cpu_recent_utilization_ratio[10m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 600,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.95 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 600,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-jvm",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "jvm-cpu"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "jvm",
+    "title" : "jvm-cpu critical",
+    "uid" : "jvm-cpu-critical"
+  } ],
+  "title" : "jvm"
+}

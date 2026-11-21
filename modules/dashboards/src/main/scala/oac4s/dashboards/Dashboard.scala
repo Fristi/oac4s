@@ -80,7 +80,7 @@ object Dashboard:
   private def variableErrors(v: Variable[?]): List[String] =
     List(
       Option.when(!v.multi && v.defaults.size > 1)(s"variable ${v.name}: only one default without multi"),
-      Option.when(v.options.isEmpty)(s"variable ${v.name}: label key has no values")
+      Option.when(v.options.exists(_.isEmpty))(s"variable ${v.name}: label key has no values")
     ).flatten
 
   private def rowErrors(d: Dashboard, row: Row): List[String] =
@@ -120,7 +120,9 @@ object Dashboard:
     val window = s.window match
       case Window.Fixed(w) if w.toMillis <= 0 => List(s"window must be at least 1ms, got $w")
       case _                                  => Nil
-    s.signal.validate ++ leafless ++ foreign ++ window
+    val open   = s.by.filter(g => Signal.values(g).isEmpty).map(Signal.key)
+    val orZero = Option.when(open.nonEmpty && s.signal.usesOrZero)(s"orZero needs closed grouping labels, open: ${open.mkString(", ")}")
+    s.signal.validate ++ leafless ++ foreign ++ window ++ orZero
 
   private def thresholdErrors(ts: List[Threshold], unit: Option[ValueUnit]): List[String] =
     ts.collect {

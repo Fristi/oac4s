@@ -12,8 +12,8 @@ class HistogramDefSuite extends munit.FunSuite:
     assertEquals(Latency.effectiveUnit, Some("s"))
 
   test("maxSeries counts one series per bucket plus +Inf, _sum and _count"):
-    assertEquals(Latency.maxLabelSets, BigInt(3))
-    assertEquals(Latency.maxSeries, BigInt(3 * 6))
+    assertEquals(Latency.maxLabelSets, Some(BigInt(3)))
+    assertEquals(Latency.maxSeries, Some(BigInt(3 * 6)))
 
   test("invalid boundaries are rejected"):
     def check(bounds: List[Double], msg: String) =

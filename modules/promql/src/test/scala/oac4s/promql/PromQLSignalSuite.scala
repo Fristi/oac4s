@@ -76,7 +76,7 @@ class PromQLSignalSuite extends munit.FunSuite:
     )
     val groups = List(Map("outcome" -> "ok"), Map("outcome" -> "failed"))
     assertEquals(
-      PromQLSignal.unsafeSignal(okC.orZero / allC, fixed.copy(expected = groups)),
+      PromQLSignal.unsafeSignal(okC.orZero / allC, fixed.copy(expected = Some(groups))),
       s"""(($okInc or ((label_replace(vector(1), "outcome", "ok", "", "") or label_replace(vector(1), "outcome", "failed", "", "")) * 0)) / on(outcome) $allInc)"""
     )
     assert(PromQLSignal.signal(okC.orZero, fixed).left.exists(_.contains("needs the expected groups")))

@@ -3,6 +3,7 @@ ThisBuild / organization := "oac4s"
 
 val otel4sVersion         = "1.1.0"
 val openTelemetryVersion  = "1.64.0" // aligned with otel4s 1.1.0
+val runtimeTelemetryVersion = "2.30.0-alpha" // built on opentelemetry 1.64.0
 val catsEffectVersion     = "3.6.3"
 val catsMtlVersion        = "1.6.0"
 val squantsVersion        = "1.8.3"
@@ -25,7 +26,7 @@ val grafanaE2ETestDeps = Seq(
 )
 
 lazy val root = (project in file("."))
-  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsConformance, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, exampleMetrics, exampleServer, exampleMonitoring)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsConformance, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, blocksJvmMetrics, blocksJvmAlerts, blocksJvmDashboard, exampleMetrics, exampleServer, exampleMonitoring)
 
 lazy val core = (project in file("modules/core"))
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
@@ -196,6 +197,7 @@ lazy val exampleServer = (project in file("example/server"))
       "org.http4s"       %% "http4s-ember-server"                       % http4sVersion,
       "org.http4s"       %% "http4s-dsl"                                % http4sVersion,
       "org.typelevel"    %% "otel4s-oteljava"                           % otel4sVersion,
+      "io.opentelemetry.instrumentation" % "opentelemetry-runtime-telemetry" % runtimeTelemetryVersion,
       "io.opentelemetry"  % "opentelemetry-exporter-otlp"               % openTelemetryVersion,
       "io.opentelemetry"  % "opentelemetry-sdk-extension-autoconfigure" % openTelemetryVersion,
       "org.slf4j"         % "slf4j-simple"                              % "2.0.17"
@@ -213,7 +215,7 @@ lazy val exampleServer = (project in file("example/server"))
 
 /** Alerts and dashboards over the example metrics, generated into the committed lock dir. */
 lazy val exampleMonitoring = (project in file("example/monitoring"))
-  .dependsOn(exampleMetrics, alertsGrafana, dashboardsGrafana, grafanaProvisioner)
+  .dependsOn(exampleMetrics, blocksJvmAlerts, blocksJvmDashboard, alertsGrafana, dashboardsGrafana, grafanaProvisioner)
   .settings(
     exampleSettings,
     libraryDependencies += munitCatsEffect,
@@ -231,3 +233,32 @@ val localGrafana = "--dir example/grafana/generated --url http://localhost:3000 
 addCommandAlias("grafanaGenerate", "exampleMonitoring/run")
 addCommandAlias("grafanaPlan", s"grafanaProvisioner/run $localGrafana --dry-run")
 addCommandAlias("grafanaApply", s"grafanaProvisioner/run $localGrafana")
+
+// ---------------------------------------------------------------------------------------------------------------
+// Blocks: ready-made metric definitions, alerts and dashboards for well-known instrumentation, see blocks/README.md
+
+/** JVM runtime metric definitions, generated from the vendored OpenTelemetry semconv YAML (blocks/jvm-metrics/semconv). */
+lazy val blocksJvmMetrics = (project in file("blocks/jvm-metrics"))
+  .enablePlugins(oac4s.semconv.Oac4sSemconvPlugin)
+  .dependsOn(core)
+  .settings(
+    libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test,
+    semconvSources              := Seq("metrics.yaml", "registry.yaml").map(baseDirectory.value / "semconv" / _),
+    semconvPackage              := "oac4s.blocks.jvm.metrics",
+    semconvPrefix               := "Jvm",
+    semconvStripAttributePrefix := "jvm.",
+    // Bucket advice of the OpenTelemetry Java runtime-telemetry instrumentation, which records jvm.gc.duration.
+    semconvHistogramBuckets     := Map("jvm.gc.duration" -> Seq(0.01, 0.1, 1, 10)),
+    // Prometheus' OTLP translation turns service.name (and namespace) into `job`, service.instance.id into `instance`.
+    semconvExtraLabels          := Seq("job", "instance")
+  )
+
+/** Alerts on the JVM metrics (heap after GC, GC overhead, CPU, file descriptors, threads), configurable with sane defaults. */
+lazy val blocksJvmAlerts = (project in file("blocks/jvm-alerts"))
+  .dependsOn(blocksJvmMetrics, alerts, alertsTestkit % Test)
+  .settings(libraryDependencies += munitCatsEffect)
+
+/** A dashboard over the JVM metrics, configurable with sane defaults; optionally shows any alerts. */
+lazy val blocksJvmDashboard = (project in file("blocks/jvm-dashboard"))
+  .dependsOn(blocksJvmMetrics, dashboards, dashboardsGrafana % Test)
+  .settings(libraryDependencies ++= Seq("org.scalameta" %% "munit" % "1.1.0" % Test, "io.circe" %% "circe-parser" % "0.14.14" % Test))

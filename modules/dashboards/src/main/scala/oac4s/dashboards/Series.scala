@@ -7,7 +7,7 @@ import scala.concurrent.duration.FiniteDuration
 
 /** A dashboard-wide filter on a shared label dimension (env, tenant, region, ...): the contextual values that
   * application code puts in scope with `LabelScope.scoped`. Its options are the closed value set of `key`, so the
-  * dashboard needs no query to list them.
+  * dashboard needs no query to list them; for an open key (`LabelKey[String]`) the backend queries the values.
   *
   * Every widget's metric must declare a label of `key` (with `label(key)`), or the widget must opt out with
   * `ignoreVariables`; [[Dashboard.from]] checks this.
@@ -24,8 +24,10 @@ final class Variable[V] private (
   /** Variable name: the key with characters other than `[a-zA-Z0-9_]` replaced by `_`. */
   def name: String = key.key.replaceAll("[^a-zA-Z0-9_]", "_")
 
-  /** Every value the variable can take, encoded as on the wire. */
-  def options: List[String] = key.codec.encodedValues
+  /** Every value the variable can take, encoded as on the wire; `None` for an open key, whose values the backend
+    * looks up.
+    */
+  def options: Option[List[String]] = key.codec.encodedValues
 
   def defaultValues: List[String] = defaults.map(key.codec.encode)
 

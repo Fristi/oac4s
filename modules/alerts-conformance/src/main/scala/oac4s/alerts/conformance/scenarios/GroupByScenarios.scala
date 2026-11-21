@@ -123,4 +123,33 @@ object GroupByScenarios:
       )
     )
 
-  val all: List[Scenario] = List(Counts.scenario, Fractions.scenario)
+  /** Counts per value of an open label: groups exist once they report. The dotted key is stored as `pool_name`. */
+  object Open:
+    final val Id = "group_open"
+
+    object Gcs extends CounterDef[Long](Scenario.metricPrefix(Id) + "gcs", ValueKind.LongKind):
+      val pool = label[String]("pool.name")
+
+    val frequent = Alert.Count.unsafeFrom(
+      id = s"$Id-frequent",
+      description = "collections per pool",
+      signal = Signal.count(Gcs)(Filter.All()),
+      window = W,
+      critical = 5,
+      groupBy = List(Gcs.pool)
+    )
+
+    private val Eden = "pool.name" -> "G1 Eden Space"
+    private val Old  = "pool.name" -> "G1 Old Gen"
+
+    val scenario = Scenario(Id, "counts per value of an open label", List(frequent), Set(Feature.Count, Feature.GroupBy, Feature.OpenGroupBy))(
+      emit(e => e.add(Gcs)(0L, Gcs.pool := Eden._2) *> e.add(Gcs)(0L, Gcs.pool := Old._2)),
+      Advance(10.seconds),
+      expect(),
+      emit(e => e.add(Gcs)(8L, Gcs.pool := Eden._2) *> e.add(Gcs)(2L, Gcs.pool := Old._2)),
+      expectWithin(10.seconds)(Instance.critical(frequent, Eden)),
+      hold(20.seconds)(Instance.critical(frequent, Eden)),
+      expectValues(Signal.count(Gcs)(Gcs.pool === Eden._2), W, Tolerance.Relative(0.15), Gcs.pool)(Map(Eden) -> 8)
+    )
+
+  val all: List[Scenario] = List(Counts.scenario, Fractions.scenario, Open.scenario)

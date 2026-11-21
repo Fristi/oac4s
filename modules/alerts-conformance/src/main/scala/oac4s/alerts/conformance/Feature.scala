@@ -20,6 +20,8 @@ enum Feature:
   case AbsentSeries
   case Max
   case GroupBy
+  /** Grouping by an open (`String`) label with a dotted key: only observed groups exist. */
+  case OpenGroupBy
   case OnMissing(option: OnMissingData)
   /** `+ - * /` between signals and constants. */
   case Arithmetic

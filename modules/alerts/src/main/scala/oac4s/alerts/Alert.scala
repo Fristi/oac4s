@@ -57,9 +57,9 @@ sealed trait Alert extends Product with Serializable:
   final def groupKeys: List[String] = groupBy.map(Signal.key)
 
   /** Every group the alert can have: the cross product of the grouping labels' closed value sets. A single empty
-    * group when ungrouped.
+    * group when ungrouped. `None` when grouped by an open label: only observed groups exist.
     */
-  final def expectedGroups: List[Map[String, String]] = Signal.expectedGroups(groupBy)
+  final def expectedGroups: Option[List[Map[String, String]]] = Signal.expectedGroups(groupBy)
 
   /** Thresholds in the signal's own scale (ratios as fractions in `[0, 1]`), warning first. */
   def thresholds: List[(Severity, Double)]
@@ -104,7 +104,7 @@ object Alert:
         groupBy: List[Label[?, ?]] = Nil,
         onMissingData: OnMissingData = OnMissingData.Default
     ): Either[String, Count] =
-      validated(id, common(id, window, pendingFor) ++ finite(critical :: warning.toList) ++ grouping(signal, groupBy))(
+      validated(id, common(id, window, pendingFor) ++ finite(critical :: warning.toList) ++ grouping(signal, groupBy, onMissingData))(
         new Count(id, description, signal, window, critical, warning, comparator, pendingFor, labels, groupBy, onMissingData)
       )
 
@@ -159,7 +159,7 @@ object Alert:
         groupBy: List[Label[?, ?]] = Nil,
         onMissingData: OnMissingData = OnMissingData.Resolve
     ): Either[String, Ratio] =
-      validated(id, common(id, window, pendingFor) ++ minEventsErrors(minEvents) ++ signal.validate ++ grouping(signal, groupBy))(
+      validated(id, common(id, window, pendingFor) ++ minEventsErrors(minEvents) ++ signal.validate ++ grouping(signal, groupBy, onMissingData))(
         new Ratio(id, description, signal, window, critical, warning, comparator, minEvents, pendingFor, labels, groupBy, onMissingData)
       )
 
@@ -233,7 +233,7 @@ object Alert:
             }
         case _ => Nil
       val errors = common(id, window, pendingFor) ++ finite(crit :: warn.toList) ++ signal.validate ++
-        minEventsErrors(minEvents) ++ maxErrors ++ grouping(signal, groupBy)
+        minEventsErrors(minEvents) ++ maxErrors ++ grouping(signal, groupBy, onMissingData)
       validated(id, errors)(
         new Measure(id, description, signal, window, crit, warn, comparator, minEvents, pendingFor, labels, groupBy, onMissingData)
       )
@@ -294,7 +294,7 @@ object Alert:
       val toDouble = signal.metric.kind.toDouble
       val crit     = toDouble(critical)
       val warn     = warning.map(toDouble)
-      val errors   = common(id, window, pendingFor) ++ finite(crit :: warn.toList) ++ signal.validate ++ grouping(signal, groupBy)
+      val errors   = common(id, window, pendingFor) ++ finite(crit :: warn.toList) ++ signal.validate ++ grouping(signal, groupBy, onMissingData)
       validated(id, errors)(
         new Level(id, description, signal, window, crit, warn, comparator, pendingFor, labels, groupBy, onMissingData)
       )
@@ -359,8 +359,12 @@ object Alert:
           List("use Alert.Count, Alert.Ratio, Alert.Measure or Alert.Level for a single signal")
         case _ if signal.leaves.isEmpty => List("the signal needs at least one metric")
         case _                          => Nil
+      val open   = groupBy.filter(g => Signal.values(g).isEmpty).map(Signal.key)
+      val orZero = Option.when(open.nonEmpty && signal.usesOrZero)(
+        s"orZero needs closed groupBy labels to fill, ${open.map(k => s"'$k'").mkString(", ")} ${if open.sizeIs > 1 then "are" else "is"} open"
+      )
       val errors = common(id, window, pendingFor) ++ finite(critical :: warning.toList) ++ shape ++ signal.validate ++
-        grouping(signal, groupBy)
+        grouping(signal, groupBy, onMissingData) ++ orZero
       validated(id, errors)(
         new Expr(id, description, signal, window, critical, warning, comparator, pendingFor, labels, groupBy, onMissingData)
       )
@@ -387,7 +391,7 @@ object Alert:
   private def minEventsErrors(minEvents: Option[Long]): List[String] =
     minEvents.collect { case n if n <= 0 => s"minEvents must be positive, got $n" }.toList
 
-  private def grouping(signal: Signal, groupBy: List[Signal.GroupBy]): List[String] =
+  private def grouping(signal: Signal, groupBy: List[Signal.GroupBy], onMissingData: OnMissingData): List[String] =
     val names   = signal.metrics.map(_.name).mkString(", ")
     val foreign = groupBy.filterNot(signal.groupable).map {
       case l: Label[?, ?] if signal.metrics.sizeIs > 1 =>
@@ -395,9 +399,14 @@ object Alert:
       case g => s"groupBy label '${Signal.key(g)}' is not a label of $names"
     }
     val dupes   = groupBy.groupBy(Signal.key).collect { case (k, ls) if ls.size > 1 => s"groupBy label '$k' is listed twice" }
-    val groups  = groupBy.map(g => BigInt(Signal.values(g).size)).product
+    val open    = groupBy.filter(g => Signal.values(g).isEmpty).map(Signal.key)
+    val groups  = groupBy.flatMap(Signal.values).map(vs => BigInt(vs.size)).product
     val tooMany = Option.when(groups > MaxGroups)(s"groupBy expands to $groups groups, at most $MaxGroups are supported")
-    foreign ++ dupes ++ tooMany
+    // A group of an open label that never reported can't be told apart from one that doesn't exist.
+    val noData  = Option.when(open.nonEmpty && (onMissingData == OnMissingData.NotifyNoData || onMissingData == OnMissingData.ShowNoData))(
+      s"onMissingData $onMissingData needs closed groupBy labels, ${open.map(k => s"'$k'").mkString(", ")} ${if open.sizeIs > 1 then "are" else "is"} open"
+    )
+    foreign ++ dupes ++ tooMany ++ noData
 
   private def common(id: String, window: FiniteDuration, pendingFor: Option[FiniteDuration]): List[String] =
     List(

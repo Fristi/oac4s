@@ -6,8 +6,8 @@ applied to Grafana over its HTTP API.
 | Module                | What                                                                                       |
 |-----------------------|--------------------------------------------------------------------------------------------|
 | `exampleMetrics`      | `HttpRequestDuration` (histogram, s), `GeneratorPower` (histogram, kW), `GeneratorTemperature` (gauge, Cel), `UnprocessedMails` (up-down counter) |
-| `exampleServer`       | `GET /generator` records a random power reading and temperature, `GET /mails` adds unprocessed mails, `GET /mails/process` processes some; all are timed into `HttpRequestDuration` |
-| `exampleMonitoring`   | `ExampleAlerts`, `ExampleDashboard`; `sbt grafanaGenerate` renders them into `grafana/generated/` |
+| `exampleServer`       | `GET /generator` records a random power reading and temperature, `GET /mails` adds unprocessed mails, `GET /mails/process` processes some; all are timed into `HttpRequestDuration`. Also exports JVM runtime metrics (OpenTelemetry runtime-telemetry) |
+| `exampleMonitoring`   | `ExampleAlerts`, `ExampleDashboard`, plus the [JVM blocks](../blocks/README.md) with their defaults; `sbt grafanaGenerate` renders them into `grafana/generated/` |
 
 ## Run
 
@@ -18,7 +18,7 @@ sbt exampleServer/run                         # http://localhost:8080
 while true; do curl -s localhost:8080/generator; curl -s localhost:8080/mails; curl -s localhost:8080/mails/process; echo; sleep 0.2; done
 ```
 
-Open http://localhost:3000, folder *oac4s example*. At this rate the latency, generator power and temperature warnings and
+Open http://localhost:3000, folder *oac4s example*. Folder *oac4s example JVM* has the JVM dashboard and alerts for the server. At this rate the latency, generator power and temperature warnings and
 the unprocessed mails alerts fire after a minute or two. Add `curl -s localhost:8080/mails/process;` to the loop and
 the mail backlog stops growing.
 

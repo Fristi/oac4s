@@ -21,6 +21,13 @@ object PrometheusNaming:
   private def sanitize(s: String): String =
     s.replaceAll("[^a-zA-Z0-9_:]", "_").replaceAll("_+", "_")
 
+  /** The Prometheus label name of an OpenTelemetry attribute key: characters other than `[a-zA-Z0-9_]` become `_`
+    * (`jvm.memory.type` -> `jvm_memory_type`), and a leading digit gets a `key_` prefix.
+    */
+  def labelName(key: String): String =
+    val n = key.replaceAll("[^a-zA-Z0-9_]", "_")
+    if n.headOption.exists(_.isDigit) then s"key_$n" else n
+
   private def unitSuffix(unit: Option[String]): Option[String] =
     unit.map(_.trim).filter(u => u.nonEmpty && u != "1" && !u.startsWith("{")).map { u =>
       u.split('/') match
@@ -92,9 +99,9 @@ object PromQL:
   /** Comma-separated label matchers; empty for [[Filter.All]]. */
   def matchers(f: Filter[?]): String =
     f.atoms.map {
-      case Filter.Eq(lv)    => s"${lv.key}=${quote(lv.value)}"
-      case Filter.NotEq(lv) => s"${lv.key}!=${quote(lv.value)}"
-      case Filter.In(k, vs) => s"$k=~${quote(vs.map(v => escapeRegex(v.value)).mkString("|"))}"
+      case Filter.Eq(lv)    => s"${PrometheusNaming.labelName(lv.key)}=${quote(lv.value)}"
+      case Filter.NotEq(lv) => s"${PrometheusNaming.labelName(lv.key)}!=${quote(lv.value)}"
+      case Filter.In(k, vs) => s"${PrometheusNaming.labelName(k)}=~${quote(vs.map(v => escapeRegex(v.value)).mkString("|"))}"
       case other            => sys.error(s"unexpected filter atom: $other")
     }.mkString(",")
 
@@ -162,11 +169,11 @@ enum Range:
 /** How a query selects and aggregates series.
   *
   * @param range     range of every range-vector selector
-  * @param by        labels to keep apart (`sum by (...)`); empty sums everything into one series
+  * @param by        Prometheus label names (see [[PrometheusNaming.labelName]]) to keep apart (`sum by (...)`); empty sums everything into one series
   * @param scope     raw matchers added to every selector, e.g. dashboard variables (`env=~"$env"`)
   * @param perSecond `rate` (per second) instead of `increase` (per range)
   * @param offset    how far in the past every selector looks (`offset`); zero for now
-  * @param expected  every group of `by`, for zero-filling grouped signals (`orZero`)
+  * @param expected  every group of `by`, for zero-filling grouped signals (`orZero`); `None` if a label is open
   */
 final case class Shape(
     range: Range,
@@ -174,7 +181,7 @@ final case class Shape(
     scope: List[String] = Nil,
     perSecond: Boolean = false,
     offset: FiniteDuration = FiniteDuration(0, "s"),
-    expected: List[Map[String, String]] = Nil
+    expected: Option[List[Map[String, String]]] = Some(Nil)
 ):
   def fn: String = if perSecond then "rate" else "increase"
 

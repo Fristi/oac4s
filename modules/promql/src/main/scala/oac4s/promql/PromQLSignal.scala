@@ -46,11 +46,9 @@ object PromQLSignal:
           case Signal.Fn.ClampMax(k) => Right(s"clamp_max($x, ${PromQL.num(k)})")
           case Signal.Fn.OrZero if shape.by.isEmpty => Right(s"($x or vector(0))")
           case Signal.Fn.OrZero =>
-            Either.cond(
-              shape.expected.nonEmpty,
-              s"($x or (${expectedGroups(shape.expected)} * 0))",
-              s"orZero grouped by ${shape.by.mkString(", ")} needs the expected groups"
-            )
+            shape.expected.filter(_.nonEmpty) match
+              case Some(gs) => Right(s"($x or (${expectedGroups(gs)} * 0))")
+              case None     => Left(s"orZero grouped by ${shape.by.mkString(", ")} needs the expected groups (closed labels)")
       }
     case Signal.Per(c, unit) =>
       val rate = PromQL.aggregate(PrometheusNaming.eventsName(c.metric), c.filter, shape.copy(perSecond = true))
@@ -94,7 +92,8 @@ object PromQLSignal:
     }
     def one(b: Signal.Base) = baseData(b, shape, cutoff)
     bases match
-      case Nil      => expectedGroups(shape.expected) // every leaf defaults to zero: every group has data
+      // Every leaf defaults to zero: every group has data. Needs closed labels, as `orZero` does.
+      case Nil      => expectedGroups(shape.expected.getOrElse(Nil))
       case b :: Nil => one(b)
       case bs       => bs.map(b => s"(${one(b)})").mkString(s" and on(${shape.by.mkString(", ")}) ")
 
@@ -119,7 +118,7 @@ object PromQLSignal:
     */
   def expectedGroups(groups: List[Map[String, String]]): String =
     def one(g: Map[String, String]) = g.toList.sortBy(_._1).foldLeft("vector(1)") { case (acc, (k, v)) =>
-      s"label_replace($acc, ${PromQL.quote(k)}, ${PromQL.quote(v.replace("$", "$$"))}, \"\", \"\")"
+      s"label_replace($acc, ${PromQL.quote(PrometheusNaming.labelName(k))}, ${PromQL.quote(v.replace("$", "$$"))}, \"\", \"\")"
     }
     groups match
       case Nil      => "vector(1)"

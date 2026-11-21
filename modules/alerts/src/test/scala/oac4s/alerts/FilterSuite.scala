@@ -31,13 +31,13 @@ class FilterSuite extends munit.FunSuite:
   test("StringValued enums use their explicit value, plain enums use the case name"):
     assertEquals((Orders.status := Status.Ok).toPair, "status" -> "ok")
     assertEquals((Payments.provider := Provider.Adyen).toPair, "provider" -> "Adyen")
-    assertEquals(Orders.status.codec.encodedValues, List("ok", "failed"))
-    assertEquals(Orders.channel.codec.values, List(Channel.Web, Channel.Mobile, Channel.Api))
+    assertEquals(Orders.status.codec.encodedValues, Some(List("ok", "failed")))
+    assertEquals(Orders.channel.codec.values, Some(List(Channel.Web, Channel.Mobile, Channel.Api)))
 
   test("cardinality upper bound is known statically"):
     // (2 statuses + absent) * (3 channels + absent)
-    assertEquals(Orders.maxSeries, BigInt(12))
-    assertEquals(Payments.maxSeries, BigInt(3))
+    assertEquals(Orders.maxSeries, Some(BigInt(12)))
+    assertEquals(Payments.maxSeries, Some(BigInt(3)))
 
   test("thresholds are ordered warning then critical"):
     val a = Alert.Count.unsafeFrom("x", "x", Signal.count(Orders)(Orders.status === Status.Failed), 5.minutes, critical = 10, warning = Some(5))
@@ -91,11 +91,17 @@ class FilterSuite extends munit.FunSuite:
     val errors = compileErrors("Signal.count(Orders)(Payments.provider === Provider.Stripe)")
     assert(errors.contains("Found:") || errors.contains("type mismatch"), errors)
 
-  test("raw strings are rejected everywhere"):
+  test("raw strings are rejected on enum labels"):
     assert(compileErrors("Orders.status === \"failed\"").nonEmpty)
     assert(compileErrors("Orders.status := \"ok\"").nonEmpty)
     assert(compileErrors("Orders.status === Provider.Stripe").nonEmpty)
-    assert(compileErrors("object S extends CounterDef[Long](\"s\", ValueKind.LongKind) { val user = label[String](\"user_id\") }").nonEmpty)
+
+  test("string labels are open: any value, unbounded series"):
+    object S extends CounterDef[Long]("s", ValueKind.LongKind):
+      val pool = label[String]("pool")
+    assertEquals((S.pool := "G1 Eden Space").value, "G1 Eden Space")
+    assertEquals(S.pool.codec.values, None)
+    assertEquals(S.maxSeries, None)
 
   test("enums without a codec cannot be used as label values"):
     assert(compileErrors("object M extends CounterDef[Long](\"m\", ValueKind.LongKind) { val r = label[Region](\"region\") }").nonEmpty)

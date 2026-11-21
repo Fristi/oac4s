@@ -74,3 +74,16 @@ class PromQLSuite extends munit.FunSuite:
     assertEquals(PrometheusNaming.upDownCounterName(Queued), "queue_items")
     object Mem extends oac4s.UpDownCounterDef[Long]("mem.used", ValueKind.LongKind.withUnit("By"))
     assertEquals(PrometheusNaming.levelName(Mem), "mem_used_bytes")
+
+class PromQLLabelNameSuite extends munit.FunSuite:
+  object Pools extends CounterDef[Long]("pools", ValueKind.LongKind):
+    val pool = label[String]("jvm.memory.pool.name")
+
+  test("attribute keys map to Prometheus label names in matchers and groupings"):
+    assertEquals(PrometheusNaming.labelName("jvm.memory.type"), "jvm_memory_type")
+    assertEquals(PrometheusNaming.labelName("1st"), "key_1st")
+    assertEquals(PromQL.matchers(Pools.pool === "G1 Eden Space"), "jvm_memory_pool_name=\"G1 Eden Space\"")
+    assertEquals(
+      PromQLSignal.expectedGroups(List(Map("jvm.memory.type" -> "heap"))),
+      "label_replace(vector(1), \"jvm_memory_type\", \"heap\", \"\", \"\")"
+    )

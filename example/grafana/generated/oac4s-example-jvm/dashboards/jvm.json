@@ -1,0 +1,1385 @@
+{
+  "uid" : "jvm",
+  "title" : "JVM",
+  "description" : "JVM runtime metrics (OpenTelemetry semantic conventions)",
+  "tags" : [ "jvm" ],
+  "timezone" : "browser",
+  "editable" : true,
+  "graphTooltip" : 0,
+  "time" : {
+    "from" : "now-6h",
+    "to" : "now"
+  },
+  "fiscalYearStartMonth" : 0,
+  "refresh" : "1m",
+  "schemaVersion" : 42,
+  "panels" : [ {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Overview",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 0
+    },
+    "id" : 1,
+    "panels" : [ ]
+  }, {
+    "type" : "stat",
+    "id" : 2,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(jvm_memory_used_bytes{jvm_memory_type=\"heap\",job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.memory.used",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Heap used",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 6,
+      "x" : 0,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "bytes"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 3,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(jvm_thread_count{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.thread.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Live threads",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 6,
+      "x" : 6,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: thread"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 4,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(jvm_cpu_recent_utilization_ratio{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.cpu.recent_utilization",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "CPU utilization",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 6,
+      "x" : 12,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "mean" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "none"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 5,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(jvm_class_count{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.class.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Loaded classes",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 6,
+      "x" : 18,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: class"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Memory",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 5,
+      "static" : false
+    },
+    "id" : 6,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 7,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (instance) (last_over_time(jvm_memory_used_bytes{jvm_memory_type=\"heap\",job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "used {{instance}}",
+      "range" : true,
+      "refId" : "A"
+    }, {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (instance) (last_over_time(jvm_memory_committed_bytes{jvm_memory_type=\"heap\",job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "committed {{instance}}",
+      "range" : true,
+      "refId" : "B"
+    }, {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (instance) (last_over_time(jvm_memory_limit_bytes{jvm_memory_type=\"heap\",job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "limit {{instance}}",
+      "range" : true,
+      "refId" : "C"
+    } ],
+    "title" : "Heap",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 6,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "bytes",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 8,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "(sum by (instance) (last_over_time(jvm_memory_used_after_last_gc_bytes{jvm_memory_type=\"heap\",job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) / on(instance) sum by (instance) (last_over_time(jvm_memory_limit_bytes{jvm_memory_type=\"heap\",job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])))",
+      "instant" : false,
+      "legendFormat" : "after GC {{instance}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Heap used after GC (fraction of the limit)",
+    "description" : "A heap that stays full right after collections points to a leak or an undersized heap.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 6,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "short",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 9,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (jvm_memory_pool_name, instance) (last_over_time(jvm_memory_used_bytes{jvm_memory_type=\"heap\",job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.memory.used {{jvm_memory_pool_name}} {{instance}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Heap used by pool",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 14,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "bytes",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 10,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (jvm_memory_pool_name, instance) (last_over_time(jvm_memory_used_bytes{jvm_memory_type=\"non_heap\",job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.memory.used {{jvm_memory_pool_name}} {{instance}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Non-heap used by pool",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 14,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "bytes",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Garbage collection",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 22,
+      "static" : false
+    },
+    "id" : 11,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 12,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "(sum by (instance) (increase(jvm_gc_duration_seconds_sum{job=~\"$job\",instance=~\"$instance\"}[1m])) / 60)",
+      "instant" : false,
+      "legendFormat" : "GC {{instance}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Time spent in GC (fraction, per minute)",
+    "description" : "Seconds of GC pauses per second of wall-clock time.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 23,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "short",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 13,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (jvm_gc_name, jvm_gc_action) (rate(jvm_gc_duration_seconds_count{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{jvm_gc_name}} {{jvm_gc_action}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Collections/s",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 23,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 14,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "histogram_quantile(0.99, sum by (le, jvm_gc_name) (rate(jvm_gc_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])))",
+      "instant" : false,
+      "legendFormat" : "p99 {{jvm_gc_name}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "p99 GC duration",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 31,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "s",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "heatmap",
+    "id" : 15,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (le) (rate(jvm_gc_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "format" : "heatmap",
+      "instant" : false,
+      "legendFormat" : "{{le}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "GC duration distribution",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 31,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "calculate" : false,
+      "color" : {
+        "mode" : "scheme",
+        "scheme" : "Oranges",
+        "fill" : "dark-orange",
+        "scale" : "exponential",
+        "exponent" : 0.5,
+        "steps" : 64,
+        "reverse" : false
+      },
+      "filterValues" : {
+        "le" : 1.0E-9
+      },
+      "rowsFrame" : {
+        "layout" : "le"
+      },
+      "showValue" : "auto",
+      "cellGap" : 1,
+      "yAxis" : {
+        "unit" : "s"
+      },
+      "legend" : {
+        "show" : true
+      },
+      "tooltip" : {
+        "mode" : "single"
+      },
+      "exemplars" : {
+        "color" : "rgba(255,0,255,0.7)"
+      },
+      "selectionMode" : "x"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Threads",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 39,
+      "static" : false
+    },
+    "id" : 16,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 17,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (jvm_thread_state) (last_over_time(jvm_thread_count{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.thread.count {{jvm_thread_state}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Threads by state",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 40,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: thread",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 18,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (jvm_thread_daemon) (last_over_time(jvm_thread_count{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.thread.count {{jvm_thread_daemon}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Daemon threads",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 40,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: thread",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "CPU",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 48,
+      "static" : false
+    },
+    "id" : 19,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 20,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (instance) (last_over_time(jvm_cpu_recent_utilization_ratio{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.cpu.recent_utilization {{instance}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "CPU utilization",
+    "description" : "Recent process CPU utilization reported by the JVM, as a fraction of the available processors.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 49,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "none",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 21,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (instance) (rate(jvm_cpu_time_seconds_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{instance}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "CPU time (cores busy)",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 49,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 22,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(jvm_cpu_count{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.cpu.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Available processors",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 6,
+      "x" : 0,
+      "y" : 57,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: cpu"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Classes",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 61,
+      "static" : false
+    },
+    "id" : 23,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 24,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (instance) (last_over_time(jvm_class_count{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last jvm.class.count {{instance}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Loaded classes",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 62,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: class",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 25,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "(sum(rate(jvm_class_loaded_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) or vector(0))",
+      "instant" : false,
+      "legendFormat" : "loaded",
+      "range" : true,
+      "refId" : "A"
+    }, {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "(sum(rate(jvm_class_unloaded_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) or vector(0))",
+      "instant" : false,
+      "legendFormat" : "unloaded",
+      "range" : true,
+      "refId" : "B"
+    } ],
+    "title" : "Classes loaded and unloaded/s",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 62,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Alerts",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 70,
+      "static" : false
+    },
+    "id" : 26,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 27,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "(sum(last_over_time(jvm_memory_used_after_last_gc_bytes{jvm_memory_type=\"heap\",job=~\"$job\",instance=~\"$instance\"}[5m])) / on() sum(last_over_time(jvm_memory_limit_bytes{jvm_memory_type=\"heap\",job=~\"$job\",instance=~\"$instance\"}[5m])))",
+      "instant" : false,
+      "legendFormat" : "expr",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "JVM heap used after GC (fraction of the limit)",
+    "description" : "Alert jvm-heap-after-gc",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 71,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "short",
+        "thresholds" : {
+          "mode" : "absolute",
+          "steps" : [ {
+            "color" : "green"
+          }, {
+            "value" : 0.8,
+            "color" : "orange"
+          }, {
+            "value" : 0.9,
+            "color" : "red"
+          } ]
+        },
+        "custom" : {
+          "thresholdsStyle" : {
+            "mode" : "dashed"
+          }
+        }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 28,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "(sum(increase(jvm_gc_duration_seconds_sum{job=~\"$job\",instance=~\"$instance\"}[5m])) / 300)",
+      "instant" : false,
+      "legendFormat" : "expr",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "JVM time spent in GC (fraction)",
+    "description" : "Alert jvm-gc-overhead",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 71,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "short",
+        "thresholds" : {
+          "mode" : "absolute",
+          "steps" : [ {
+            "color" : "green"
+          }, {
+            "value" : 0.1,
+            "color" : "orange"
+          }, {
+            "value" : 0.25,
+            "color" : "red"
+          } ]
+        },
+        "custom" : {
+          "thresholdsStyle" : {
+            "mode" : "dashed"
+          }
+        }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 29,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(avg_over_time(jvm_cpu_recent_utilization_ratio{job=~\"$job\",instance=~\"$instance\"}[10m]))",
+      "instant" : false,
+      "legendFormat" : "avg jvm.cpu.recent_utilization",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "JVM process CPU utilization",
+    "description" : "Alert jvm-cpu",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 79,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "none",
+        "thresholds" : {
+          "mode" : "absolute",
+          "steps" : [ {
+            "color" : "green"
+          }, {
+            "value" : 0.8,
+            "color" : "orange"
+          }, {
+            "value" : 0.95,
+            "color" : "red"
+          } ]
+        },
+        "custom" : {
+          "thresholdsStyle" : {
+            "mode" : "dashed"
+          }
+        }
+      },
+      "overrides" : [ ]
+    }
+  } ],
+  "templating" : {
+    "list" : [ {
+      "type" : "query",
+      "name" : "job",
+      "label" : "job",
+      "skipUrlSync" : false,
+      "query" : "label_values({__name__=~\"jvm_memory_used_bytes|jvm_thread_count|jvm_cpu_recent_utilization_ratio|jvm_class_count|jvm_memory_committed_bytes|jvm_memory_limit_bytes|jvm_memory_used_after_last_gc_bytes|jvm_gc_duration_seconds_count|jvm_cpu_time_seconds_total|jvm_cpu_count|jvm_class_loaded_total|jvm_class_unloaded_total\"}, job)",
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "current" : {
+        "selected" : true,
+        "text" : "All",
+        "value" : "$__all"
+      },
+      "multi" : true,
+      "allowCustomValue" : true,
+      "refresh" : 2,
+      "sort" : 1,
+      "includeAll" : true,
+      "allValue" : ".*",
+      "auto" : false,
+      "auto_min" : "10s",
+      "auto_count" : 30,
+      "definition" : "label_values({__name__=~\"jvm_memory_used_bytes|jvm_thread_count|jvm_cpu_recent_utilization_ratio|jvm_class_count|jvm_memory_committed_bytes|jvm_memory_limit_bytes|jvm_memory_used_after_last_gc_bytes|jvm_gc_duration_seconds_count|jvm_cpu_time_seconds_total|jvm_cpu_count|jvm_class_loaded_total|jvm_class_unloaded_total\"}, job)"
+    }, {
+      "type" : "query",
+      "name" : "instance",
+      "label" : "instance",
+      "skipUrlSync" : false,
+      "query" : "label_values({__name__=~\"jvm_memory_used_bytes|jvm_thread_count|jvm_cpu_recent_utilization_ratio|jvm_class_count|jvm_memory_committed_bytes|jvm_memory_limit_bytes|jvm_memory_used_after_last_gc_bytes|jvm_gc_duration_seconds_count|jvm_cpu_time_seconds_total|jvm_cpu_count|jvm_class_loaded_total|jvm_class_unloaded_total\",job=~\"$job\"}, instance)",
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "current" : {
+        "selected" : true,
+        "text" : "All",
+        "value" : "$__all"
+      },
+      "multi" : true,
+      "allowCustomValue" : true,
+      "refresh" : 2,
+      "sort" : 1,
+      "includeAll" : true,
+      "allValue" : ".*",
+      "auto" : false,
+      "auto_min" : "10s",
+      "auto_count" : 30,
+      "definition" : "label_values({__name__=~\"jvm_memory_used_bytes|jvm_thread_count|jvm_cpu_recent_utilization_ratio|jvm_class_count|jvm_memory_committed_bytes|jvm_memory_limit_bytes|jvm_memory_used_after_last_gc_bytes|jvm_gc_duration_seconds_count|jvm_cpu_time_seconds_total|jvm_cpu_count|jvm_class_loaded_total|jvm_class_unloaded_total\",job=~\"$job\"}, instance)"
+    } ]
+  },
+  "annotations" : { }
+}
