@@ -8,6 +8,9 @@ project, so you can take only what you need: the metrics with your own alerts, o
 | `blocksJvmMetrics`   | `blocks/jvm-metrics`   | `JvmMemoryUsed`, `JvmGcDuration`, `JvmThreadCount`, ...: generated from the semconv JVM model |
 | `blocksJvmAlerts`    | `blocks/jvm-alerts`    | `JvmAlerts.from(JvmAlertsConfig(...))`, depends on `blocksJvmMetrics`       |
 | `blocksJvmDashboard` | `blocks/jvm-dashboard` | `JvmDashboard.from(JvmDashboardConfig(...))`, depends on `blocksJvmMetrics` |
+| `blocksKeypoolMetrics`   | `blocks/keypool-metrics`   | `KeypoolResourceCount`, `KeypoolAcquireDuration`, ...: generated from YAML matching keypool-otel4s |
+| `blocksKeypoolAlerts`    | `blocks/keypool-alerts`    | `KeypoolAlerts.from(KeypoolAlertsConfig(...))`, depends on `blocksKeypoolMetrics` |
+| `blocksKeypoolDashboard` | `blocks/keypool-dashboard` | `KeypoolDashboard.from(KeypoolDashboardConfig(...))`, depends on `blocksKeypoolMetrics` |
 
 ## JVM
 
@@ -68,6 +71,64 @@ val dashboard = JvmDashboard.unsafeFrom(JvmDashboardConfig(
 Rows: Overview, Memory (heap and non-heap by pool, after-GC ratio), Garbage collection (rate, p99, heatmap, time in
 GC), Threads, CPU and Classes. `JvmRow.FileDescriptors` is opt-in, like the alert. The `job` and `instance`
 variables are Grafana `label_values` queries, `instance` narrowed by the selected `job`.
+
+## Keypool
+
+The metrics match what [keypool](https://github.com/typelevel/keypool)'s otel4s module (0.4.12+) exports with
+`Otel4sMetrics.Config.default`:
+
+```scala
+val metrics = Otel4sMetrics.provider[IO](
+  Otel4sMetrics.Config.default.addConstAttributes(Attribute("pool.name", "db-pool"))
+)
+KeyPool.Builder[IO, Key, Conn](connect).withMetricsProvider(metrics).build
+```
+
+| Metric                             | Instrument     | Labels                              |
+|------------------------------------|----------------|-------------------------------------|
+| `keypool.resource.count`           | up-down counter | `keypool.resource.state` (idle, used) |
+| `keypool.acquire.pending`          | up-down counter |                                     |
+| `keypool.acquire.duration`         | histogram, s   |                                     |
+| `keypool.resource.use.duration`    | histogram, s   |                                     |
+| `keypool.resource.create.duration` | histogram, s   |                                     |
+| `keypool.resource.destroyed`       | counter        | `keypool.destroy.reason` (idle_timeout, max_idle, max_per_key, not_reusable, pool_closed) |
+
+keypool publishes no semantic convention model, so `keypool-metrics/semconv/` holds hand-written YAML in the same
+format, generated with the same plugin. Every metric also gets open `pool.name`, `job` and `instance` labels.
+keypool doesn't set `pool.name`: add it as a constant attribute, as above, to tell pools apart.
+
+http4s' ember client builds its connection pool internally and doesn't pass a metrics provider, so its pool can't
+export these metrics. The example server pools ember clients (one connection each) in an instrumented keypool instead.
+
+### Alerts
+
+```scala
+val alerts = KeypoolAlerts.unsafeFrom()                        // defaults
+val tuned  = KeypoolAlerts.unsafeFrom(KeypoolAlertsConfig(
+  groupBy     = List(KeypoolAttributes.PoolName),
+  pending     = Some(AlertSettings(critical = 50, warning = Some(5))),
+  notReusable = Some(AlertSettings.NotReusable)                // enabled
+))
+```
+
+| Alert                     | Signal                                                     | Default                  |
+|---------------------------|------------------------------------------------------------|--------------------------|
+| `keypool-acquire-latency` | p99 `keypool.acquire.duration`                             | warn 0.1s, crit 0.5s, 5m |
+| `keypool-pending`         | average `keypool.acquire.pending`                          | warn 1, crit 10, 5m      |
+| `keypool-create-latency`  | p99 `keypool.resource.create.duration`                     | warn 1s, crit 5s, 5m     |
+| `keypool-not-reusable`    | `keypool.resource.destroyed{reason=not_reusable}` per second | off                    |
+
+Alerts group by `pool.name`, `job` and `instance`, and fire after their threshold has held for `pendingFor` (5
+minutes).
+
+### Dashboard
+
+```scala
+val dashboard = KeypoolDashboard.unsafeFrom(KeypoolDashboardConfig(alerts = alerts.all))
+```
+
+Rows: Overview, Resources (by state, pending), Acquire (p50/p99, heatmap, creates), Usage (borrows/s, use time,
+heatmap) and Destroyed (by reason). Variables: `job`, `instance`, `pool_name`.
 
 ## sbt-oac4s-semconv
 

@@ -11,6 +11,7 @@ enum Route(val labelValue: String) extends StringValued derives LabelCodec:
   case Generator extends Route("/generator")
   case Mails     extends Route("/mails")
   case Process   extends Route("/mails/process")
+  case Weather   extends Route("/weather")
 
 enum Status(val labelValue: String) extends StringValued derives LabelCodec:
   case Ok    extends Status("ok")

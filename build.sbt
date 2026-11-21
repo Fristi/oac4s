@@ -1,16 +1,17 @@
 ThisBuild / scalaVersion := "3.9.0"
 ThisBuild / organization := "oac4s"
 
-val otel4sVersion         = "1.1.0"
-val openTelemetryVersion  = "1.64.0" // aligned with otel4s 1.1.0
-val runtimeTelemetryVersion = "2.30.0-alpha" // built on opentelemetry 1.64.0
-val catsEffectVersion     = "3.6.3"
+val otel4sVersion         = "1.2.0"
+val openTelemetryVersion  = "1.68.0" // aligned with otel4s 1.2.0
+val runtimeTelemetryVersion = "2.34.0-alpha" // built on opentelemetry 1.68.0
+val catsEffectVersion     = "3.7.1"  // keypool-otel4s 0.4.12 needs 3.7
 val catsMtlVersion        = "1.6.0"
 val squantsVersion        = "1.8.3"
 val coulombVersion        = "0.9.1"
 val grafanaSdkVersion     = "v0.0.22"
 val datadogClientVersion  = "2.62.0"
 val http4sVersion         = "0.23.38"
+val keypoolVersion        = "0.4.12" // first with the otel4s module
 val munitCatsEffect       ="org.typelevel" %% "munit-cats-effect" % "2.1.0" % Test
 
 /** Test dependencies for suites running against grafana/otel-lgtm. */
@@ -26,7 +27,7 @@ val grafanaE2ETestDeps = Seq(
 )
 
 lazy val root = (project in file("."))
-  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsConformance, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, blocksJvmMetrics, blocksJvmAlerts, blocksJvmDashboard, exampleMetrics, exampleServer, exampleMonitoring)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsConformance, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, blocksJvmMetrics, blocksJvmAlerts, blocksJvmDashboard, blocksKeypoolMetrics, blocksKeypoolAlerts, blocksKeypoolDashboard, exampleMetrics, exampleServer, exampleMonitoring)
 
 lazy val core = (project in file("modules/core"))
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
@@ -188,7 +189,7 @@ lazy val exampleMetrics = (project in file("example/metrics"))
   .dependsOn(core, squants)
   .settings(exampleSettings)
 
-/** http4s server emitting the example metrics over OTLP. */
+/** http4s server emitting the example metrics over OTLP; calls open-meteo through a keypool of ember clients. */
 lazy val exampleServer = (project in file("example/server"))
   .dependsOn(exampleMetrics, otel4s)
   .settings(
@@ -196,6 +197,10 @@ lazy val exampleServer = (project in file("example/server"))
     libraryDependencies ++= Seq(
       "org.http4s"       %% "http4s-ember-server"                       % http4sVersion,
       "org.http4s"       %% "http4s-dsl"                                % http4sVersion,
+      "org.http4s"       %% "http4s-ember-client"                       % http4sVersion,
+      "org.http4s"       %% "http4s-circe"                              % http4sVersion,
+      "io.circe"         %% "circe-generic"                             % "0.14.14",
+      "org.typelevel"    %% "keypool-otel4s"                            % keypoolVersion,
       "org.typelevel"    %% "otel4s-oteljava"                           % otel4sVersion,
       "io.opentelemetry.instrumentation" % "opentelemetry-runtime-telemetry" % runtimeTelemetryVersion,
       "io.opentelemetry"  % "opentelemetry-exporter-otlp"               % openTelemetryVersion,
@@ -215,7 +220,7 @@ lazy val exampleServer = (project in file("example/server"))
 
 /** Alerts and dashboards over the example metrics, generated into the committed lock dir. */
 lazy val exampleMonitoring = (project in file("example/monitoring"))
-  .dependsOn(exampleMetrics, blocksJvmAlerts, blocksJvmDashboard, alertsGrafana, dashboardsGrafana, grafanaProvisioner)
+  .dependsOn(exampleMetrics, blocksJvmAlerts, blocksJvmDashboard, blocksKeypoolAlerts, blocksKeypoolDashboard, alertsGrafana, dashboardsGrafana, grafanaProvisioner)
   .settings(
     exampleSettings,
     libraryDependencies += munitCatsEffect,
@@ -261,4 +266,35 @@ lazy val blocksJvmAlerts = (project in file("blocks/jvm-alerts"))
 /** A dashboard over the JVM metrics, configurable with sane defaults; optionally shows any alerts. */
 lazy val blocksJvmDashboard = (project in file("blocks/jvm-dashboard"))
   .dependsOn(blocksJvmMetrics, dashboards, dashboardsGrafana % Test)
+  .settings(libraryDependencies ++= Seq("org.scalameta" %% "munit" % "1.1.0" % Test, "io.circe" %% "circe-parser" % "0.14.14" % Test))
+
+/** Connection pool metric definitions matching keypool's otel4s module (`Otel4sMetrics`), generated from the
+  * semconv-style YAML in blocks/keypool-metrics/semconv (keypool publishes no semconv model of its own).
+  */
+lazy val blocksKeypoolMetrics = (project in file("blocks/keypool-metrics"))
+  .enablePlugins(oac4s.semconv.Oac4sSemconvPlugin)
+  .dependsOn(core)
+  .settings(
+    libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test,
+    semconvSources              := Seq("metrics.yaml", "registry.yaml").map(baseDirectory.value / "semconv" / _),
+    semconvPackage              := "oac4s.blocks.keypool.metrics",
+    semconvPrefix               := "Keypool",
+    semconvStripAttributePrefix := "keypool.",
+    // Otel4sMetrics.Config.Defaults.histogramBucketBoundaries, used by all three duration histograms.
+    semconvHistogramBuckets     := {
+      val buckets = Seq(0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10)
+      Seq("keypool.acquire.duration", "keypool.resource.use.duration", "keypool.resource.create.duration")
+        .map(_ -> buckets).toMap
+    },
+    semconvExtraLabels          := Seq("job", "instance")
+  )
+
+/** Alerts on the keypool metrics (acquire latency, pending acquires, create latency, unreusable resources). */
+lazy val blocksKeypoolAlerts = (project in file("blocks/keypool-alerts"))
+  .dependsOn(blocksKeypoolMetrics, alerts, alertsTestkit % Test)
+  .settings(libraryDependencies += munitCatsEffect)
+
+/** A dashboard over the keypool metrics, configurable with sane defaults; optionally shows any alerts. */
+lazy val blocksKeypoolDashboard = (project in file("blocks/keypool-dashboard"))
+  .dependsOn(blocksKeypoolMetrics, dashboards, dashboardsGrafana % Test)
   .settings(libraryDependencies ++= Seq("org.scalameta" %% "munit" % "1.1.0" % Test, "io.circe" %% "circe-parser" % "0.14.14" % Test))

@@ -1,0 +1,366 @@
+{
+  "folderUid" : "oac4s-example-keypool",
+  "interval" : 60,
+  "rules" : [ {
+    "annotations" : {
+      "summary" : "keypool p99 time to acquire a resource (s)",
+      "threshold" : "0.1 s"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.99, sum by (le, pool_name, job, instance) (increase(keypool_acquire_duration_seconds_bucket[5m]))) and on(pool_name, job, instance) (sum by (pool_name, job, instance) (increase(keypool_acquire_duration_seconds_count[5m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.1 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-keypool",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "keypool-acquire-latency"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "keypool",
+    "title" : "keypool-acquire-latency warning",
+    "uid" : "keypool-acquire-latency-warning"
+  }, {
+    "annotations" : {
+      "summary" : "keypool p99 time to acquire a resource (s)",
+      "threshold" : "0.5 s"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.99, sum by (le, pool_name, job, instance) (increase(keypool_acquire_duration_seconds_bucket[5m]))) and on(pool_name, job, instance) (sum by (pool_name, job, instance) (increase(keypool_acquire_duration_seconds_count[5m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.5 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-keypool",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "keypool-acquire-latency"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "keypool",
+    "title" : "keypool-acquire-latency critical",
+    "uid" : "keypool-acquire-latency-critical"
+  }, {
+    "annotations" : {
+      "summary" : "keypool requests waiting for a resource",
+      "threshold" : "1.0 {request}"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "sum by (pool_name, job, instance) (avg_over_time(keypool_acquire_pending[5m])) and on(pool_name, job, instance) (count by (pool_name, job, instance) (last_over_time(keypool_acquire_pending[5m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 1.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-keypool",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "keypool-pending"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "keypool",
+    "title" : "keypool-pending warning",
+    "uid" : "keypool-pending-warning"
+  }, {
+    "annotations" : {
+      "summary" : "keypool requests waiting for a resource",
+      "threshold" : "10.0 {request}"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "sum by (pool_name, job, instance) (avg_over_time(keypool_acquire_pending[5m])) and on(pool_name, job, instance) (count by (pool_name, job, instance) (last_over_time(keypool_acquire_pending[5m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 10.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-keypool",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "keypool-pending"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "keypool",
+    "title" : "keypool-pending critical",
+    "uid" : "keypool-pending-critical"
+  }, {
+    "annotations" : {
+      "summary" : "keypool p99 time to create a resource (s)",
+      "threshold" : "1.0 s"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.99, sum by (le, pool_name, job, instance) (increase(keypool_resource_create_duration_seconds_bucket[5m]))) and on(pool_name, job, instance) (sum by (pool_name, job, instance) (increase(keypool_resource_create_duration_seconds_count[5m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 1.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-keypool",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "keypool-create-latency"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "keypool",
+    "title" : "keypool-create-latency warning",
+    "uid" : "keypool-create-latency-warning"
+  }, {
+    "annotations" : {
+      "summary" : "keypool p99 time to create a resource (s)",
+      "threshold" : "5.0 s"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.99, sum by (le, pool_name, job, instance) (increase(keypool_resource_create_duration_seconds_bucket[5m]))) and on(pool_name, job, instance) (sum by (pool_name, job, instance) (increase(keypool_resource_create_duration_seconds_count[5m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 5.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-keypool",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "keypool-create-latency"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "keypool",
+    "title" : "keypool-create-latency critical",
+    "uid" : "keypool-create-latency-critical"
+  } ],
+  "title" : "keypool"
+}

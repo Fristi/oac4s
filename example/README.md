@@ -1,13 +1,13 @@
 # oac4s example
 
-An http4s server emits three metrics. Alerts and a dashboard are defined over the same metric definitions and
-applied to Grafana over its HTTP API.
+An http4s server emits a few metrics and calls open-meteo.com through an instrumented connection pool. Alerts and
+a dashboard are defined over the same metric definitions and applied to Grafana over its HTTP API.
 
 | Module                | What                                                                                       |
 |-----------------------|--------------------------------------------------------------------------------------------|
 | `exampleMetrics`      | `HttpRequestDuration` (histogram, s), `GeneratorPower` (histogram, kW), `GeneratorTemperature` (gauge, Cel), `UnprocessedMails` (up-down counter) |
-| `exampleServer`       | `GET /generator` records a random power reading and temperature, `GET /mails` adds unprocessed mails, `GET /mails/process` processes some; all are timed into `HttpRequestDuration`. Also exports JVM runtime metrics (OpenTelemetry runtime-telemetry) |
-| `exampleMonitoring`   | `ExampleAlerts`, `ExampleDashboard`, plus the [JVM blocks](../blocks/README.md) with their defaults; `sbt grafanaGenerate` renders them into `grafana/generated/` |
+| `exampleServer`       | `GET /generator` records a random power reading and temperature, `GET /mails` adds unprocessed mails, `GET /mails/process` processes some; `GET /weather` fetches the current weather of six cities in parallel from open-meteo.com; all are timed into `HttpRequestDuration`. Also exports JVM runtime metrics (OpenTelemetry runtime-telemetry) and keypool metrics of the open-meteo client pool (keypool-otel4s) |
+| `exampleMonitoring`   | `ExampleAlerts`, `ExampleDashboard`, plus the [JVM and keypool blocks](../blocks/README.md) with their defaults; `sbt grafanaGenerate` renders them into `grafana/generated/` |
 
 ## Run
 
@@ -15,12 +15,17 @@ applied to Grafana over its HTTP API.
 cd example && docker compose up -d && cd ..   # Grafana on :3000, OTLP on :4318
 sbt grafanaApply                              # folder, dashboard, rule group into Grafana
 sbt exampleServer/run                         # http://localhost:8080
-while true; do curl -s localhost:8080/generator; curl -s localhost:8080/mails; curl -s localhost:8080/mails/process; echo; sleep 0.2; done
+while true; do curl -s localhost:8080/generator; curl -s localhost:8080/mails; curl -s localhost:8080/mails/process; curl -s localhost:8080/weather; echo; sleep 0.2; done
 ```
 
-Open http://localhost:3000, folder *oac4s example*. Folder *oac4s example JVM* has the JVM dashboard and alerts for the server. At this rate the latency, generator power and temperature warnings and
-the unprocessed mails alerts fire after a minute or two. Add `curl -s localhost:8080/mails/process;` to the loop and
+Open http://localhost:3000, folder *oac4s example*. Folder *oac4s example JVM* has the JVM dashboard and alerts for
+the server, *oac4s example keypool* those of its open-meteo client pool. At this rate the latency, generator power
+and temperature warnings and the unprocessed mails alerts fire after a minute or two. Add `curl -s localhost:8080/mails/process;` to the loop and
 the mail backlog stops growing.
+
+The open-meteo pool holds 4 ember clients (one connection each) for the 6 parallel requests of `/weather`, so some
+requests wait for a client: pending acquires and acquire time on the keypool dashboard. Ember's own connection pool
+can't export keypool metrics, hence the keypool of clients.
 
 ## Workflow
 

@@ -1,0 +1,61 @@
+# Attributes of the keypool otel4s module (org.typelevel.keypool.otel4s.Otel4sMetrics, keypool 0.4.12).
+# keypool publishes no semantic convention model; this file follows the semantic-conventions `model/` format.
+groups:
+  - id: registry.keypool
+    type: attribute_group
+    display_name: keypool Attributes
+    brief: Attributes of the keypool connection pool metrics.
+    attributes:
+      - id: keypool.resource.state
+        stability: stable
+        brief: State of the pooled resources.
+        type:
+          members:
+            - id: idle
+              value: 'idle'
+              brief: 'Resources in the pool, waiting to be borrowed.'
+              stability: stable
+            - id: used
+              value: 'used'
+              brief: 'Resources borrowed from the pool.'
+              stability: stable
+      - id: keypool.destroy.reason
+        stability: stable
+        brief: Why a resource was removed permanently from the pool.
+        type:
+          members:
+            - id: idle_timeout
+              value: 'idle_timeout'
+              brief: 'Idle in the pool for longer than allowed.'
+              stability: stable
+            - id: max_idle
+              value: 'max_idle'
+              brief: 'Returned to a pool that already holds its maximum of idle resources.'
+              stability: stable
+            - id: max_per_key
+              value: 'max_per_key'
+              brief: 'Returned to a pool that already holds its maximum of resources for the key.'
+              stability: stable
+            - id: not_reusable
+              value: 'not_reusable'
+              brief: 'Marked not reusable by its user, e.g. after a failure.'
+              stability: stable
+            - id: pool_closed
+              value: 'pool_closed'
+              brief: 'The pool was shut down.'
+              stability: stable
+      - id: pool.name
+        stability: stable
+        type: string
+        brief: Name of the pool.
+        examples: ["db-pool", "open-meteo"]
+        note: >
+          Not set by keypool itself: add it as a constant attribute,
+          `Otel4sMetrics.Config.default.addConstAttributes(Attribute("pool.name", "db-pool"))`.
+
+  - id: attributes.keypool.pool
+    type: attribute_group
+    brief: Attributes of every keypool metric.
+    attributes:
+      - ref: pool.name
+        requirement_level: recommended

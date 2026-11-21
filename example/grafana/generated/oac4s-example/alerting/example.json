@@ -363,6 +363,126 @@
     "uid" : "http-p99-process-critical"
   }, {
     "annotations" : {
+      "summary" : "/weather p99 latency",
+      "threshold" : "0.25 s"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.99, sum by (le) (increase(http_server_request_duration_seconds_bucket{route=\"/weather\"}[5m]))) and on() (sum(increase(http_server_request_duration_seconds_count{route=\"/weather\"}[5m])) >= 10)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 0.25 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "http-p99-weather"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "example",
+    "title" : "http-p99-weather warning",
+    "uid" : "http-p99-weather-warning"
+  }, {
+    "annotations" : {
+      "summary" : "/weather p99 latency",
+      "threshold" : "1.0 s"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "histogram_quantile(0.99, sum by (le) (increase(http_server_request_duration_seconds_bucket{route=\"/weather\"}[5m]))) and on() (sum(increase(http_server_request_duration_seconds_count{route=\"/weather\"}[5m])) >= 10)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 1.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "http-p99-weather"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "example",
+    "title" : "http-p99-weather critical",
+    "uid" : "http-p99-weather-critical"
+  }, {
+    "annotations" : {
       "summary" : "Slowest request per route",
       "threshold" : "0.5 s"
     },

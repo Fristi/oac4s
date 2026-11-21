@@ -1,0 +1,80 @@
+# Metrics of the keypool otel4s module with its default configuration
+# (org.typelevel.keypool.otel4s.Otel4sMetrics.Config.Defaults, keypool 0.4.12).
+groups:
+  - id: metric.keypool.resource.count
+    type: metric
+    metric_name: keypool.resource.count
+    annotations:
+      code_generation:
+        metric_value_type: int
+    extends: attributes.keypool.pool
+    brief: "The number of resources currently in the pool, by state."
+    instrument: updowncounter
+    unit: "{resource}"
+    stability: stable
+    attributes:
+      - ref: keypool.resource.state
+        requirement_level: required
+
+  - id: metric.keypool.acquire.pending
+    type: metric
+    metric_name: keypool.acquire.pending
+    annotations:
+      code_generation:
+        metric_value_type: int
+    extends: attributes.keypool.pool
+    brief: "The number of requests currently waiting to acquire a resource."
+    instrument: updowncounter
+    unit: "{request}"
+    stability: stable
+
+  - id: metric.keypool.acquire.duration
+    type: metric
+    metric_name: keypool.acquire.duration
+    annotations:
+      code_generation:
+        metric_value_type: double
+    extends: attributes.keypool.pool
+    brief: "The time it took to obtain a resource from the pool."
+    instrument: histogram
+    unit: "s"
+    stability: stable
+
+  - id: metric.keypool.resource.use.duration
+    type: metric
+    metric_name: keypool.resource.use.duration
+    annotations:
+      code_generation:
+        metric_value_type: double
+    extends: attributes.keypool.pool
+    brief: "The duration between borrowing a resource and returning it to the pool."
+    instrument: histogram
+    unit: "s"
+    stability: stable
+
+  - id: metric.keypool.resource.create.duration
+    type: metric
+    metric_name: keypool.resource.create.duration
+    annotations:
+      code_generation:
+        metric_value_type: double
+    extends: attributes.keypool.pool
+    brief: "The time it took to create a new resource."
+    instrument: histogram
+    unit: "s"
+    stability: stable
+
+  - id: metric.keypool.resource.destroyed
+    type: metric
+    metric_name: keypool.resource.destroyed
+    annotations:
+      code_generation:
+        metric_value_type: int
+    extends: attributes.keypool.pool
+    brief: "The number of resources removed permanently from the pool."
+    instrument: counter
+    unit: "{resource}"
+    stability: stable
+    attributes:
+      - ref: keypool.destroy.reason
+        requirement_level: required

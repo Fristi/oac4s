@@ -20,8 +20,10 @@ import scala.concurrent.duration.*
   *   - `GET /generator`: records a random generator power reading, and the temperature it heats the generator to
   *   - `GET /mails`: adds a few unprocessed mails to a random mailbox
   *   - `GET /mails/process`: processes a few of the unprocessed mails of a random mailbox
+  *   - `GET /weather`: current weather of every [[City]] from open-meteo.com, fetched in parallel through a keypool
   * All are timed into [[HttpRequestDuration]]. JVM runtime metrics (memory, GC, threads, CPU, ...) are exported too,
-  * by the OpenTelemetry runtime-telemetry instrumentation; `oac4s.blocks.jvm` defines them.
+  * by the OpenTelemetry runtime-telemetry instrumentation; `oac4s.blocks.jvm` defines them. The open-meteo client's
+  * pool exports the keypool-otel4s metrics that `oac4s.blocks.keypool` defines.
   */
 object Main extends IOApp.Simple:
   /** Stops the app with the validation error of an invalid metric definition. */
@@ -32,7 +34,8 @@ object Main extends IOApp.Simple:
     // Runtime telemetry registers its observers on creation and stops on close: keep it open for the app's lifetime.
     OtelJava.autoConfigured[IO]()
       .flatTap(otel => Resource.fromAutoCloseable(IO(RuntimeTelemetry.create(otel.underlying))))
-      .use { otel =>
+      .flatMap(otel => OpenMeteo.resource(using otel.meterProvider).tupleLeft(otel))
+      .use { (otel, weather) =>
         for
           meter    <- otel.meterProvider.get("oac4s-example")
           random   <- Random.scalaUtilRandom[IO]
@@ -87,10 +90,17 @@ object Main extends IOApp.Simple:
                   res <- Ok(s"$box: -$n processed")
                 yield res
               }
+            case GET -> Root / "weather" =>
+              timed(Route.Weather) {
+                // More cities than the pool's 4 clients: some requests wait for a client.
+                City.values.toList
+                  .parTraverse(c => weather.current(c).map(f => f"$c: ${f.current.temperature_2m}%.1f °C, ${f.current.wind_speed_10m}%.1f km/h"))
+                  .flatMap(lines => Ok(lines.mkString(", ")))
+              }
           }
           _ <- EmberServerBuilder.default[IO].withHost(host"0.0.0.0").withPort(port"8080")
                  .withHttpApp(routes.orNotFound).build
-                 .evalTap(_ => IO.println("Listening on http://localhost:8080 (GET /generator, GET /mails, GET /mails/process)"))
+                 .evalTap(_ => IO.println("Listening on http://localhost:8080 (GET /generator, GET /mails, GET /mails/process, GET /weather)"))
                  .useForever
         yield ()
       }

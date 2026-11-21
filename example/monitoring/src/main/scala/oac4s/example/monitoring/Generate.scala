@@ -3,6 +3,8 @@ package oac4s.example.monitoring
 import oac4s.alerts.grafana.GrafanaAlertRenderer
 import oac4s.blocks.jvm.alerts.JvmAlerts
 import oac4s.blocks.jvm.dashboard.{JvmDashboard, JvmDashboardConfig}
+import oac4s.blocks.keypool.alerts.KeypoolAlerts
+import oac4s.blocks.keypool.dashboard.{KeypoolDashboard, KeypoolDashboardConfig}
 import oac4s.dashboards.grafana.GrafanaDashboardRenderer
 import oac4s.grafana.GrafanaDatasource
 import oac4s.grafana.provisioner.{Folder, FolderResources, LockDir, Manifest}
@@ -12,16 +14,19 @@ import scala.concurrent.duration.*
 /** Everything the example provisions into Grafana. */
 object ExampleGrafana:
   /** The Prometheus data source grafana/otel-lgtm provisions. */
-  val datasource = GrafanaDatasource.Prometheus("prometheus")
-  val folder     = Folder("oac4s-example", "oac4s example")
-  val jvmFolder  = Folder("oac4s-example-jvm", "oac4s example JVM")
-  val lockDir    = Path.of("example/grafana/generated")
+  val datasource    = GrafanaDatasource.Prometheus("prometheus")
+  val folder        = Folder("oac4s-example", "oac4s example")
+  val jvmFolder     = Folder("oac4s-example-jvm", "oac4s example JVM")
+  val keypoolFolder = Folder("oac4s-example-keypool", "oac4s example keypool")
+  val lockDir       = Path.of("example/grafana/generated")
 
   // Grafana evaluates on a 10s base tick; group intervals must be a multiple of it.
-  private val alerts     = GrafanaAlertRenderer.unsafeFrom(datasource, folderUid = folder.uid, interval = 10.seconds)
-  private val jvmRules   = GrafanaAlertRenderer.unsafeFrom(datasource, folderUid = jvmFolder.uid, interval = 1.minute)
-  private val dashboards = GrafanaDashboardRenderer(datasource)
-  private val jvmAlerts  = JvmAlerts.unsafeFrom()
+  private val alerts        = GrafanaAlertRenderer.unsafeFrom(datasource, folderUid = folder.uid, interval = 10.seconds)
+  private val jvmRules      = GrafanaAlertRenderer.unsafeFrom(datasource, folderUid = jvmFolder.uid, interval = 1.minute)
+  private val keypoolRules  = GrafanaAlertRenderer.unsafeFrom(datasource, folderUid = keypoolFolder.uid, interval = 1.minute)
+  private val dashboards    = GrafanaDashboardRenderer(datasource)
+  private val jvmAlerts     = JvmAlerts.unsafeFrom()
+  private val keypoolAlerts = KeypoolAlerts.unsafeFrom()
 
   val manifest: Manifest = Manifest.unsafeFrom(List(
     FolderResources(
@@ -34,6 +39,12 @@ object ExampleGrafana:
       jvmFolder,
       dashboards = List(dashboards.renderJson(JvmDashboard.unsafeFrom(JvmDashboardConfig(alerts = jvmAlerts.all)))),
       ruleGroups = List(jvmRules.renderJson("jvm", jvmAlerts.all))
+    ),
+    // The keypool blocks with their defaults: the server's open-meteo client pool exports keypool-otel4s metrics.
+    FolderResources(
+      keypoolFolder,
+      dashboards = List(dashboards.renderJson(KeypoolDashboard.unsafeFrom(KeypoolDashboardConfig(alerts = keypoolAlerts.all)))),
+      ruleGroups = List(keypoolRules.renderJson("keypool", keypoolAlerts.all))
     )
   ))
 

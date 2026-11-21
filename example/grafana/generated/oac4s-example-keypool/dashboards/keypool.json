@@ -1,0 +1,1147 @@
+{
+  "uid" : "keypool",
+  "title" : "Keypool",
+  "description" : "keypool connection pool metrics (keypool-otel4s)",
+  "tags" : [ "keypool" ],
+  "timezone" : "browser",
+  "editable" : true,
+  "graphTooltip" : 0,
+  "time" : {
+    "from" : "now-6h",
+    "to" : "now"
+  },
+  "fiscalYearStartMonth" : 0,
+  "refresh" : "1m",
+  "schemaVersion" : 42,
+  "panels" : [ {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Overview",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 0
+    },
+    "id" : 1,
+    "panels" : [ ]
+  }, {
+    "type" : "stat",
+    "id" : 2,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(keypool_resource_count{keypool_resource_state=\"idle\",job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last keypool.resource.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Idle resources",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 6,
+      "x" : 0,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: resource"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 3,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(keypool_resource_count{keypool_resource_state=\"used\",job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last keypool.resource.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Resources in use",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 6,
+      "x" : 6,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: resource"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 4,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(keypool_acquire_pending{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last keypool.acquire.pending",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Pending acquires",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 6,
+      "x" : 12,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: request"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 5,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "histogram_quantile(0.99, sum by (le) (rate(keypool_acquire_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval])))",
+      "instant" : false,
+      "legendFormat" : "p99",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "p99 acquire time",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 6,
+      "x" : 18,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "s"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Resources",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 5,
+      "static" : false
+    },
+    "id" : 6,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 7,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (keypool_resource_state, pool_name) (last_over_time(keypool_resource_count{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last keypool.resource.count {{keypool_resource_state}} {{pool_name}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Resources by state",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 6,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: resource",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 8,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (pool_name) (last_over_time(keypool_acquire_pending{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last keypool.acquire.pending {{pool_name}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Pending acquires",
+    "description" : "Requests waiting for a resource: the pool is at its maximum, or resources are being created.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 6,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: request",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Acquire",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 14,
+      "static" : false
+    },
+    "id" : 9,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 10,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "histogram_quantile(0.5, sum by (le, pool_name) (rate(keypool_acquire_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval])))",
+      "instant" : false,
+      "legendFormat" : "p50 {{pool_name}}",
+      "range" : true,
+      "refId" : "A"
+    }, {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "histogram_quantile(0.99, sum by (le, pool_name) (rate(keypool_acquire_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval])))",
+      "instant" : false,
+      "legendFormat" : "p99 {{pool_name}}",
+      "range" : true,
+      "refId" : "B"
+    } ],
+    "title" : "Acquire time",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 15,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "s",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "heatmap",
+    "id" : 11,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (le) (rate(keypool_acquire_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval]))",
+      "format" : "heatmap",
+      "instant" : false,
+      "legendFormat" : "{{le}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Acquire time distribution",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 15,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "calculate" : false,
+      "color" : {
+        "mode" : "scheme",
+        "scheme" : "Oranges",
+        "fill" : "dark-orange",
+        "scale" : "exponential",
+        "exponent" : 0.5,
+        "steps" : 64,
+        "reverse" : false
+      },
+      "filterValues" : {
+        "le" : 1.0E-9
+      },
+      "rowsFrame" : {
+        "layout" : "le"
+      },
+      "showValue" : "auto",
+      "cellGap" : 1,
+      "yAxis" : {
+        "unit" : "s"
+      },
+      "legend" : {
+        "show" : true
+      },
+      "tooltip" : {
+        "mode" : "single"
+      },
+      "exemplars" : {
+        "color" : "rgba(255,0,255,0.7)"
+      },
+      "selectionMode" : "x"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 12,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (pool_name) (rate(keypool_resource_create_duration_seconds_count{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{pool_name}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Resources created/s",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 23,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 13,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "histogram_quantile(0.99, sum by (le, pool_name) (rate(keypool_resource_create_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval])))",
+      "instant" : false,
+      "legendFormat" : "p99 {{pool_name}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "p99 create time",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 23,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "s",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Usage",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 31,
+      "static" : false
+    },
+    "id" : 14,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 15,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (pool_name) (rate(keypool_resource_use_duration_seconds_count{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{pool_name}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Borrows/s",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 32,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 16,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "histogram_quantile(0.5, sum by (le, pool_name) (rate(keypool_resource_use_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval])))",
+      "instant" : false,
+      "legendFormat" : "p50 {{pool_name}}",
+      "range" : true,
+      "refId" : "A"
+    }, {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "histogram_quantile(0.99, sum by (le, pool_name) (rate(keypool_resource_use_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval])))",
+      "instant" : false,
+      "legendFormat" : "p99 {{pool_name}}",
+      "range" : true,
+      "refId" : "B"
+    } ],
+    "title" : "Use time",
+    "description" : "Time between borrowing a resource and returning it to the pool.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 32,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "s",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "heatmap",
+    "id" : 17,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (le) (rate(keypool_resource_use_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval]))",
+      "format" : "heatmap",
+      "instant" : false,
+      "legendFormat" : "{{le}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Use time distribution",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 40,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "calculate" : false,
+      "color" : {
+        "mode" : "scheme",
+        "scheme" : "Oranges",
+        "fill" : "dark-orange",
+        "scale" : "exponential",
+        "exponent" : 0.5,
+        "steps" : 64,
+        "reverse" : false
+      },
+      "filterValues" : {
+        "le" : 1.0E-9
+      },
+      "rowsFrame" : {
+        "layout" : "le"
+      },
+      "showValue" : "auto",
+      "cellGap" : 1,
+      "yAxis" : {
+        "unit" : "s"
+      },
+      "legend" : {
+        "show" : true
+      },
+      "tooltip" : {
+        "mode" : "single"
+      },
+      "exemplars" : {
+        "color" : "rgba(255,0,255,0.7)"
+      },
+      "selectionMode" : "x"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Destroyed",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 48,
+      "static" : false
+    },
+    "id" : 18,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 19,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (keypool_destroy_reason) (rate(keypool_resource_destroyed_total{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{keypool_destroy_reason}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Resources destroyed/s by reason",
+    "description" : "not_reusable usually follows failures; idle_timeout and max_idle are normal pool shrinking.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 49,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Alerts",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 57,
+      "static" : false
+    },
+    "id" : 20,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 21,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "histogram_quantile(0.99, sum by (le) (rate(keypool_acquire_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[5m])))",
+      "instant" : false,
+      "legendFormat" : "p99",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "keypool p99 time to acquire a resource (s)",
+    "description" : "Alert keypool-acquire-latency",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 58,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "s",
+        "thresholds" : {
+          "mode" : "absolute",
+          "steps" : [ {
+            "color" : "green"
+          }, {
+            "value" : 0.1,
+            "color" : "orange"
+          }, {
+            "value" : 0.5,
+            "color" : "red"
+          } ]
+        },
+        "custom" : {
+          "thresholdsStyle" : {
+            "mode" : "dashed"
+          }
+        }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 22,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(avg_over_time(keypool_acquire_pending{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[5m]))",
+      "instant" : false,
+      "legendFormat" : "avg keypool.acquire.pending",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "keypool requests waiting for a resource",
+    "description" : "Alert keypool-pending",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 58,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: request",
+        "thresholds" : {
+          "mode" : "absolute",
+          "steps" : [ {
+            "color" : "green"
+          }, {
+            "value" : 1.0,
+            "color" : "orange"
+          }, {
+            "value" : 10.0,
+            "color" : "red"
+          } ]
+        },
+        "custom" : {
+          "thresholdsStyle" : {
+            "mode" : "dashed"
+          }
+        }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 23,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "histogram_quantile(0.99, sum by (le) (rate(keypool_resource_create_duration_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool_name=~\"$pool_name\"}[5m])))",
+      "instant" : false,
+      "legendFormat" : "p99",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "keypool p99 time to create a resource (s)",
+    "description" : "Alert keypool-create-latency",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 66,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "s",
+        "thresholds" : {
+          "mode" : "absolute",
+          "steps" : [ {
+            "color" : "green"
+          }, {
+            "value" : 1.0,
+            "color" : "orange"
+          }, {
+            "value" : 5.0,
+            "color" : "red"
+          } ]
+        },
+        "custom" : {
+          "thresholdsStyle" : {
+            "mode" : "dashed"
+          }
+        }
+      },
+      "overrides" : [ ]
+    }
+  } ],
+  "templating" : {
+    "list" : [ {
+      "type" : "query",
+      "name" : "job",
+      "label" : "job",
+      "skipUrlSync" : false,
+      "query" : "label_values({__name__=~\"keypool_resource_count|keypool_acquire_pending|keypool_acquire_duration_seconds_count|keypool_resource_create_duration_seconds_count|keypool_resource_use_duration_seconds_count|keypool_resource_destroyed_total\"}, job)",
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "current" : {
+        "selected" : true,
+        "text" : "All",
+        "value" : "$__all"
+      },
+      "multi" : true,
+      "allowCustomValue" : true,
+      "refresh" : 2,
+      "sort" : 1,
+      "includeAll" : true,
+      "allValue" : ".*",
+      "auto" : false,
+      "auto_min" : "10s",
+      "auto_count" : 30,
+      "definition" : "label_values({__name__=~\"keypool_resource_count|keypool_acquire_pending|keypool_acquire_duration_seconds_count|keypool_resource_create_duration_seconds_count|keypool_resource_use_duration_seconds_count|keypool_resource_destroyed_total\"}, job)"
+    }, {
+      "type" : "query",
+      "name" : "instance",
+      "label" : "instance",
+      "skipUrlSync" : false,
+      "query" : "label_values({__name__=~\"keypool_resource_count|keypool_acquire_pending|keypool_acquire_duration_seconds_count|keypool_resource_create_duration_seconds_count|keypool_resource_use_duration_seconds_count|keypool_resource_destroyed_total\",job=~\"$job\"}, instance)",
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "current" : {
+        "selected" : true,
+        "text" : "All",
+        "value" : "$__all"
+      },
+      "multi" : true,
+      "allowCustomValue" : true,
+      "refresh" : 2,
+      "sort" : 1,
+      "includeAll" : true,
+      "allValue" : ".*",
+      "auto" : false,
+      "auto_min" : "10s",
+      "auto_count" : 30,
+      "definition" : "label_values({__name__=~\"keypool_resource_count|keypool_acquire_pending|keypool_acquire_duration_seconds_count|keypool_resource_create_duration_seconds_count|keypool_resource_use_duration_seconds_count|keypool_resource_destroyed_total\",job=~\"$job\"}, instance)"
+    }, {
+      "type" : "query",
+      "name" : "pool_name",
+      "label" : "pool.name",
+      "skipUrlSync" : false,
+      "query" : "label_values({__name__=~\"keypool_resource_count|keypool_acquire_pending|keypool_acquire_duration_seconds_count|keypool_resource_create_duration_seconds_count|keypool_resource_use_duration_seconds_count|keypool_resource_destroyed_total\",job=~\"$job\",instance=~\"$instance\"}, pool_name)",
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "current" : {
+        "selected" : true,
+        "text" : "All",
+        "value" : "$__all"
+      },
+      "multi" : true,
+      "allowCustomValue" : true,
+      "refresh" : 2,
+      "sort" : 1,
+      "includeAll" : true,
+      "allValue" : ".*",
+      "auto" : false,
+      "auto_min" : "10s",
+      "auto_count" : 30,
+      "definition" : "label_values({__name__=~\"keypool_resource_count|keypool_acquire_pending|keypool_acquire_duration_seconds_count|keypool_resource_create_duration_seconds_count|keypool_resource_use_duration_seconds_count|keypool_resource_destroyed_total\",job=~\"$job\",instance=~\"$instance\"}, pool_name)"
+    } ]
+  },
+  "annotations" : { }
+}
