@@ -13,6 +13,7 @@ import oac4s.otel4s.{Otel4sGaugeAlgebra, Otel4sHistogramAlgebra, Otel4sUpDownCou
 import org.http4s.{HttpRoutes, Response}
 import org.http4s.dsl.io.*
 import org.http4s.ember.server.EmberServerBuilder
+import org.typelevel.otel4s.instrumentation.ce.IORuntimeMetrics
 import org.typelevel.otel4s.oteljava.OtelJava
 import scala.concurrent.duration.*
 
@@ -22,8 +23,9 @@ import scala.concurrent.duration.*
   *   - `GET /mails/process`: processes a few of the unprocessed mails of a random mailbox
   *   - `GET /weather`: current weather of every [[City]] from open-meteo.com, fetched in parallel through a keypool
   * All are timed into [[HttpRequestDuration]]. JVM runtime metrics (memory, GC, threads, CPU, ...) are exported too,
-  * by the OpenTelemetry runtime-telemetry instrumentation; `oac4s.blocks.jvm` defines them. The open-meteo client's
-  * pool exports the keypool-otel4s metrics that `oac4s.blocks.keypool` defines.
+  * by the OpenTelemetry runtime-telemetry instrumentation; `oac4s.blocks.jvm` defines them. otel4s' `IORuntimeMetrics`
+  * exports Cats Effect runtime metrics (CPU starvation, work-stealing thread pool); `oac4s.blocks.catseffect` defines
+  * them. The open-meteo client's pool exports the keypool-otel4s metrics that `oac4s.blocks.keypool` defines.
   */
 object Main extends IOApp.Simple:
   /** Stops the app with the validation error of an invalid metric definition. */
@@ -34,6 +36,8 @@ object Main extends IOApp.Simple:
     // Runtime telemetry registers its observers on creation and stops on close: keep it open for the app's lifetime.
     OtelJava.autoConfigured[IO]()
       .flatTap(otel => Resource.fromAutoCloseable(IO(RuntimeTelemetry.create(otel.underlying))))
+      // Cats Effect runtime metrics (CPU starvation, work-stealing pool) of this app's runtime, for its lifetime too.
+      .flatTap(otel => IORuntimeMetrics.register[IO](runtime.metrics, IORuntimeMetrics.Config.default)(using summon, otel.meterProvider))
       .flatMap(otel => OpenMeteo.resource(using otel.meterProvider).tupleLeft(otel))
       .use { (otel, weather) =>
         for

@@ -27,7 +27,7 @@ val grafanaE2ETestDeps = Seq(
 )
 
 lazy val root = (project in file("."))
-  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsConformance, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, blocksJvmMetrics, blocksJvmAlerts, blocksJvmDashboard, blocksKeypoolMetrics, blocksKeypoolAlerts, blocksKeypoolDashboard, exampleMetrics, exampleServer, exampleMonitoring)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsConformance, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, blocksJvmMetrics, blocksJvmAlerts, blocksJvmDashboard, blocksKeypoolMetrics, blocksKeypoolAlerts, blocksKeypoolDashboard, blocksCatsEffectMetrics, blocksCatsEffectAlerts, blocksCatsEffectDashboard, exampleMetrics, exampleServer, exampleMonitoring)
 
 lazy val core = (project in file("modules/core"))
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
@@ -189,7 +189,9 @@ lazy val exampleMetrics = (project in file("example/metrics"))
   .dependsOn(core, squants)
   .settings(exampleSettings)
 
-/** http4s server emitting the example metrics over OTLP; calls open-meteo through a keypool of ember clients. */
+/** http4s server emitting the example metrics over OTLP, plus JVM and Cats Effect runtime metrics; calls open-meteo
+  * through a keypool of ember clients.
+  */
 lazy val exampleServer = (project in file("example/server"))
   .dependsOn(exampleMetrics, otel4s)
   .settings(
@@ -202,6 +204,7 @@ lazy val exampleServer = (project in file("example/server"))
       "io.circe"         %% "circe-generic"                             % "0.14.14",
       "org.typelevel"    %% "keypool-otel4s"                            % keypoolVersion,
       "org.typelevel"    %% "otel4s-oteljava"                           % otel4sVersion,
+      "org.typelevel"    %% "otel4s-instrumentation-metrics"            % otel4sVersion,
       "io.opentelemetry.instrumentation" % "opentelemetry-runtime-telemetry" % runtimeTelemetryVersion,
       "io.opentelemetry"  % "opentelemetry-exporter-otlp"               % openTelemetryVersion,
       "io.opentelemetry"  % "opentelemetry-sdk-extension-autoconfigure" % openTelemetryVersion,
@@ -220,7 +223,7 @@ lazy val exampleServer = (project in file("example/server"))
 
 /** Alerts and dashboards over the example metrics, generated into the committed lock dir. */
 lazy val exampleMonitoring = (project in file("example/monitoring"))
-  .dependsOn(exampleMetrics, blocksJvmAlerts, blocksJvmDashboard, blocksKeypoolAlerts, blocksKeypoolDashboard, alertsGrafana, dashboardsGrafana, grafanaProvisioner)
+  .dependsOn(exampleMetrics, blocksJvmAlerts, blocksJvmDashboard, blocksKeypoolAlerts, blocksKeypoolDashboard, blocksCatsEffectAlerts, blocksCatsEffectDashboard, alertsGrafana, dashboardsGrafana, grafanaProvisioner)
   .settings(
     exampleSettings,
     libraryDependencies += munitCatsEffect,
@@ -297,4 +300,28 @@ lazy val blocksKeypoolAlerts = (project in file("blocks/keypool-alerts"))
 /** A dashboard over the keypool metrics, configurable with sane defaults; optionally shows any alerts. */
 lazy val blocksKeypoolDashboard = (project in file("blocks/keypool-dashboard"))
   .dependsOn(blocksKeypoolMetrics, dashboards, dashboardsGrafana % Test)
+  .settings(libraryDependencies ++= Seq("org.scalameta" %% "munit" % "1.1.0" % Test, "io.circe" %% "circe-parser" % "0.14.14" % Test))
+
+/** Cats Effect IO runtime metric definitions matching otel4s' `IORuntimeMetrics` (otel4s-instrumentation-metrics),
+  * generated from the semconv-style YAML in blocks/cats-effect-metrics/semconv (otel4s publishes no semconv model).
+  */
+lazy val blocksCatsEffectMetrics = (project in file("blocks/cats-effect-metrics"))
+  .enablePlugins(oac4s.semconv.Oac4sSemconvPlugin)
+  .dependsOn(core)
+  .settings(
+    libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test,
+    semconvSources     := Seq("metrics.yaml", "registry.yaml").map(baseDirectory.value / "semconv" / _),
+    semconvPackage     := "oac4s.blocks.catseffect.metrics",
+    semconvPrefix      := "CatsEffect",
+    semconvExtraLabels := Seq("job", "instance")
+  )
+
+/** Alerts on the Cats Effect runtime metrics (CPU starvation, clock drift, blocked threads, suspended fibers). */
+lazy val blocksCatsEffectAlerts = (project in file("blocks/cats-effect-alerts"))
+  .dependsOn(blocksCatsEffectMetrics, alerts, alertsTestkit % Test)
+  .settings(libraryDependencies += munitCatsEffect)
+
+/** A dashboard over the Cats Effect runtime metrics, configurable with sane defaults; optionally shows any alerts. */
+lazy val blocksCatsEffectDashboard = (project in file("blocks/cats-effect-dashboard"))
+  .dependsOn(blocksCatsEffectMetrics, dashboards, dashboardsGrafana % Test)
   .settings(libraryDependencies ++= Seq("org.scalameta" %% "munit" % "1.1.0" % Test, "io.circe" %% "circe-parser" % "0.14.14" % Test))

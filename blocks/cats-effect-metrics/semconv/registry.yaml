@@ -1,0 +1,115 @@
+# Attributes of otel4s' Cats Effect IO runtime metrics
+# (org.typelevel.otel4s.instrumentation.ce.IORuntimeMetrics, otel4s-instrumentation-metrics 1.2.0).
+# otel4s publishes no semantic convention model; this file follows the semantic-conventions `model/` format.
+groups:
+  - id: registry.cats_effect
+    type: attribute_group
+    display_name: Cats Effect runtime Attributes
+    brief: Attributes of the Cats Effect IO runtime metrics.
+    attributes:
+      - id: pool.id
+        stability: stable
+        type: string
+        brief: Identifier of the work-stealing thread pool.
+      - id: worker.index
+        stability: stable
+        # An int in otel4s. A string here: the generator turns no int attribute into a label, and Prometheus labels
+        # are strings anyway.
+        type: string
+        brief: Index of the worker thread in the work-stealing thread pool.
+        examples: ["0", "1"]
+      - id: thread.event
+        stability: stable
+        brief: What happened to a worker thread.
+        type:
+          members:
+            - id: parked
+              value: 'parked'
+              brief: 'The thread was parked.'
+              stability: stable
+            - id: polled
+              value: 'polled'
+              brief: 'The thread polled for I/O events.'
+              stability: stable
+            - id: blocked
+              value: 'blocked'
+              brief: 'The thread entered a blocking region.'
+              stability: stable
+            - id: respawn
+              value: 'respawn'
+              brief: 'A thread was started to replace one that blocked.'
+              stability: stable
+      - id: timer.state
+        stability: stable
+        brief: State of the timers of a worker's timer heap.
+        type:
+          members:
+            - id: executed
+              value: 'executed'
+              brief: 'Timers that fired.'
+              stability: stable
+            - id: scheduled
+              value: 'scheduled'
+              brief: 'Timers that were scheduled.'
+              stability: stable
+            - id: canceled
+              value: 'canceled'
+              brief: 'Timers that were canceled.'
+              stability: stable
+      - id: poller.operation
+        stability: stable
+        brief: Kind of I/O operation of a worker's poller.
+        type:
+          members:
+            - id: accept
+              value: 'accept'
+              stability: stable
+            - id: connect
+              value: 'connect'
+              stability: stable
+            - id: read
+              value: 'read'
+              stability: stable
+            - id: write
+              value: 'write'
+              stability: stable
+      - id: poller.operation.status
+        stability: stable
+        brief: Outcome of an I/O operation of a worker's poller.
+        type:
+          members:
+            - id: submitted
+              value: 'submitted'
+              stability: stable
+            - id: succeeded
+              value: 'succeeded'
+              stability: stable
+            - id: errored
+              value: 'errored'
+              stability: stable
+            - id: canceled
+              value: 'canceled'
+              stability: stable
+
+  - id: attributes.cats_effect.compute
+    type: attribute_group
+    brief: Attributes of the work-stealing thread pool metrics.
+    attributes:
+      - ref: pool.id
+        requirement_level: required
+
+  - id: attributes.cats_effect.worker
+    type: attribute_group
+    extends: attributes.cats_effect.compute
+    brief: Attributes of the per worker thread metrics.
+    attributes:
+      - ref: worker.index
+        requirement_level: required
+
+  - id: attributes.cats_effect.poller
+    type: attribute_group
+    extends: attributes.cats_effect.worker
+    brief: Attributes of the per worker poller metrics.
+    attributes:
+      - ref: poller.operation
+        requirement_level: required

@@ -1,0 +1,1567 @@
+{
+  "uid" : "cats-effect",
+  "title" : "Cats Effect runtime",
+  "description" : "Cats Effect IO runtime metrics (otel4s IORuntimeMetrics)",
+  "tags" : [ "cats-effect" ],
+  "timezone" : "browser",
+  "editable" : true,
+  "graphTooltip" : 0,
+  "time" : {
+    "from" : "now-6h",
+    "to" : "now"
+  },
+  "fiscalYearStartMonth" : 0,
+  "refresh" : "1m",
+  "schemaVersion" : 42,
+  "panels" : [ {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Overview",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 0
+    },
+    "id" : 1,
+    "panels" : [ ]
+  }, {
+    "type" : "stat",
+    "id" : 2,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last cats.effect.runtime.cpu.starvation.clock.drift.current",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Clock drift",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 4,
+      "x" : 0,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ms"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 3,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "(sum(increase(cats_effect_runtime_cpu_starvation_count_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval])) or vector(0))",
+      "instant" : false,
+      "legendFormat" : "cats.effect.runtime.cpu.starvation.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "CPU starvations",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 4,
+      "x" : 4,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "sum" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "short"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 4,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(cats_effect_runtime_wstp_compute_thread_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last cats.effect.runtime.wstp.compute.thread.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Worker threads",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 4,
+      "x" : 8,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: thread"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 5,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(cats_effect_runtime_wstp_compute_thread_active_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last cats.effect.runtime.wstp.compute.thread.active.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Active threads",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 4,
+      "x" : 12,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: thread"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 6,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(cats_effect_runtime_wstp_compute_thread_blocked_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last cats.effect.runtime.wstp.compute.thread.blocked.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Blocked threads",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 4,
+      "x" : 16,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: thread"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "stat",
+    "id" : 7,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum(last_over_time(cats_effect_runtime_wstp_compute_fiber_suspended_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last cats.effect.runtime.wstp.compute.fiber.suspended.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Suspended fibers",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 4,
+      "w" : 4,
+      "x" : 20,
+      "y" : 1,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "graphMode" : "area",
+      "colorMode" : "value",
+      "justifyMode" : "auto",
+      "textMode" : "auto",
+      "wideLayout" : true,
+      "showPercentChange" : false,
+      "reduceOptions" : {
+        "values" : false,
+        "calcs" : [ "lastNotNull" ]
+      },
+      "percentChangeColorMode" : "standard",
+      "orientation" : "auto"
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: fiber"
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "CPU starvation",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 5,
+      "static" : false
+    },
+    "id" : 8,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 9,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (instance) (increase(cats_effect_runtime_cpu_starvation_count_total{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{instance}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "CPU starvations",
+    "description" : "Times the starvation checker ran later than the threshold: the compute pool is overloaded or blocked.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 6,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "short",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 10,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (instance) (last_over_time(cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "current {{instance}}",
+      "range" : true,
+      "refId" : "A"
+    }, {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (instance) (last_over_time(cats_effect_runtime_cpu_starvation_clock_drift_max_milliseconds{job=~\"$job\",instance=~\"$instance\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "max {{instance}}",
+      "range" : true,
+      "refId" : "B"
+    } ],
+    "title" : "Clock drift",
+    "description" : "How late the starvation checker ran.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 6,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ms",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Compute pool",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 14,
+      "static" : false
+    },
+    "id" : 11,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 12,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (pool_id) (last_over_time(cats_effect_runtime_wstp_compute_thread_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "workers {{pool_id}}",
+      "range" : true,
+      "refId" : "A"
+    }, {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (pool_id) (last_over_time(cats_effect_runtime_wstp_compute_thread_active_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "active {{pool_id}}",
+      "range" : true,
+      "refId" : "B"
+    }, {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (pool_id) (last_over_time(cats_effect_runtime_wstp_compute_thread_searching_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "searching {{pool_id}}",
+      "range" : true,
+      "refId" : "C"
+    }, {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (pool_id) (last_over_time(cats_effect_runtime_wstp_compute_thread_blocked_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "blocked {{pool_id}}",
+      "range" : true,
+      "refId" : "D"
+    } ],
+    "title" : "Threads",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 15,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: thread",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 13,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (pool_id) (last_over_time(cats_effect_runtime_wstp_compute_fiber_enqueued_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "enqueued {{pool_id}}",
+      "range" : true,
+      "refId" : "A"
+    }, {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (pool_id) (last_over_time(cats_effect_runtime_wstp_compute_fiber_suspended_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "suspended {{pool_id}}",
+      "range" : true,
+      "refId" : "B"
+    } ],
+    "title" : "Fibers",
+    "description" : "Enqueued: waiting in the local queues. Suspended: asynchronously waiting, e.g. on I/O or a timer.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 15,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: fiber",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Worker threads",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 23,
+      "static" : false
+    },
+    "id" : 14,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 15,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (worker_index, thread_event) (rate(cats_effect_runtime_wstp_worker_thread_event_count_total{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{worker_index}} {{thread_event}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Events/s",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 24,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 16,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "(sum by (worker_index) (rate(cats_effect_runtime_wstp_worker_thread_idle_duration_nanoseconds_total{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval])) / 1000000000)",
+      "instant" : false,
+      "legendFormat" : "expr {{worker_index}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Idle time",
+    "description" : "Fraction of the time each worker thread was idle (parked).",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 24,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "short",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Local queues",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 32,
+      "static" : false
+    },
+    "id" : 17,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 18,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (worker_index) (last_over_time(cats_effect_runtime_wstp_worker_localqueue_fiber_enqueued_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last cats.effect.runtime.wstp.worker.localqueue.fiber.enqueued.count {{worker_index}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Enqueued fibers",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 33,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: fiber",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 19,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (worker_index) (rate(cats_effect_runtime_wstp_worker_localqueue_fiber_count_total{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{worker_index}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Fibers enqueued/s",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 33,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 20,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (worker_index) (rate(cats_effect_runtime_wstp_worker_localqueue_fiber_stolen_count_total{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{worker_index}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Fibers stolen/s",
+    "description" : "Fibers taken from this queue by other, idle worker threads.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 41,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 21,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (worker_index) (rate(cats_effect_runtime_wstp_worker_localqueue_fiber_steal_attempt_count_total{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{worker_index}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Successful steal attempts/s",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 41,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 22,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (worker_index) (rate(cats_effect_runtime_wstp_worker_localqueue_fiber_spillover_count_total{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{worker_index}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Fibers spilled over/s",
+    "description" : "Fibers moved to the external queue because the local queue was full.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 49,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Timer heaps",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 57,
+      "static" : false
+    },
+    "id" : 23,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 24,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (worker_index) (last_over_time(cats_effect_runtime_wstp_worker_timerheap_next_due_nanoseconds{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last cats.effect.runtime.wstp.worker.timerheap.next.due {{worker_index}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Next timer due",
+    "description" : "0 when no timer is outstanding.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 58,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ns",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 25,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (worker_index) (last_over_time(cats_effect_runtime_wstp_worker_timerheap_outstanding_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last cats.effect.runtime.wstp.worker.timerheap.outstanding.count {{worker_index}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Outstanding timers",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 58,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: timer",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 26,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (timer_state) (rate(cats_effect_runtime_wstp_worker_timerheap_timer_count_total{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{timer_state}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Timers/s by state",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 66,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 27,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (worker_index) (rate(cats_effect_runtime_wstp_worker_timerheap_packed_count_total{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{worker_index}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Heap packs/s",
+    "description" : "Times a timer heap removed its canceled timers.",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 66,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Pollers",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 74,
+      "static" : false
+    },
+    "id" : 28,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 29,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (poller_operation) (last_over_time(cats_effect_runtime_wstp_worker_poller_operation_outstanding_count{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "last cats.effect.runtime.wstp.worker.poller.operation.outstanding.count {{poller_operation}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Outstanding operations",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 75,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "suffix: operation",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 30,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "sum by (poller_operation, poller_operation_status) (rate(cats_effect_runtime_wstp_worker_poller_operation_count_total{job=~\"$job\",instance=~\"$instance\",pool_id=~\"$pool_id\"}[$__rate_interval]))",
+      "instant" : false,
+      "legendFormat" : "{{poller_operation}} {{poller_operation_status}}",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Operations/s",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 75,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ops",
+        "custom" : { }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "row",
+    "collapsed" : false,
+    "title" : "Alerts",
+    "gridPos" : {
+      "h" : 1,
+      "w" : 24,
+      "x" : 0,
+      "y" : 83,
+      "static" : false
+    },
+    "id" : 31,
+    "panels" : [ ]
+  }, {
+    "type" : "timeseries",
+    "id" : 32,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "(sum(increase(cats_effect_runtime_cpu_starvation_count_total{job=~\"$job\",instance=~\"$instance\"}[10m])) or vector(0))",
+      "instant" : false,
+      "legendFormat" : "cats.effect.runtime.cpu.starvation.count",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Cats Effect CPU starvation events",
+    "description" : "Alert cats-effect-cpu-starvation",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 0,
+      "y" : 84,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "short",
+        "thresholds" : {
+          "mode" : "absolute",
+          "steps" : [ {
+            "color" : "green"
+          }, {
+            "value" : 1.0,
+            "color" : "orange"
+          }, {
+            "value" : 10.0,
+            "color" : "red"
+          } ]
+        },
+        "custom" : {
+          "thresholdsStyle" : {
+            "mode" : "dashed"
+          }
+        }
+      },
+      "overrides" : [ ]
+    }
+  }, {
+    "type" : "timeseries",
+    "id" : 33,
+    "targets" : [ {
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "expr" : "max(max_over_time(cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds{job=~\"$job\",instance=~\"$instance\"}[5m]))",
+      "instant" : false,
+      "legendFormat" : "max cats.effect.runtime.cpu.starvation.clock.drift.current",
+      "range" : true,
+      "refId" : "A"
+    } ],
+    "title" : "Cats Effect max clock drift of the starvation checker (ms)",
+    "description" : "Alert cats-effect-clock-drift",
+    "transparent" : false,
+    "datasource" : {
+      "type" : "prometheus",
+      "uid" : "prometheus"
+    },
+    "gridPos" : {
+      "h" : 8,
+      "w" : 12,
+      "x" : 12,
+      "y" : 84,
+      "static" : false
+    },
+    "repeatDirection" : "h",
+    "options" : {
+      "legend" : {
+        "displayMode" : "list",
+        "placement" : "bottom",
+        "showLegend" : false,
+        "asTable" : false,
+        "isVisible" : false,
+        "sortBy" : "",
+        "sortDesc" : false,
+        "width" : 0.0,
+        "calcs" : [ ]
+      },
+      "tooltip" : {
+        "mode" : "single",
+        "sort" : "asc"
+      }
+    },
+    "fieldConfig" : {
+      "defaults" : {
+        "unit" : "ms",
+        "thresholds" : {
+          "mode" : "absolute",
+          "steps" : [ {
+            "color" : "green"
+          }, {
+            "value" : 100.0,
+            "color" : "orange"
+          }, {
+            "value" : 1000.0,
+            "color" : "red"
+          } ]
+        },
+        "custom" : {
+          "thresholdsStyle" : {
+            "mode" : "dashed"
+          }
+        }
+      },
+      "overrides" : [ ]
+    }
+  } ],
+  "templating" : {
+    "list" : [ {
+      "type" : "query",
+      "name" : "job",
+      "label" : "job",
+      "skipUrlSync" : false,
+      "query" : "label_values({__name__=~\"cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds|cats_effect_runtime_cpu_starvation_count_total|cats_effect_runtime_wstp_compute_thread_count|cats_effect_runtime_wstp_compute_thread_active_count|cats_effect_runtime_wstp_compute_thread_blocked_count|cats_effect_runtime_wstp_compute_fiber_suspended_count|cats_effect_runtime_cpu_starvation_clock_drift_max_milliseconds|cats_effect_runtime_wstp_compute_thread_searching_count|cats_effect_runtime_wstp_compute_fiber_enqueued_count|cats_effect_runtime_wstp_worker_thread_event_count_total|cats_effect_runtime_wstp_worker_thread_idle_duration_nanoseconds_total|cats_effect_runtime_wstp_worker_localqueue_fiber_enqueued_count|cats_effect_runtime_wstp_worker_localqueue_fiber_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_stolen_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_steal_attempt_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_spillover_count_total|cats_effect_runtime_wstp_worker_timerheap_next_due_nanoseconds|cats_effect_runtime_wstp_worker_timerheap_outstanding_count|cats_effect_runtime_wstp_worker_timerheap_timer_count_total|cats_effect_runtime_wstp_worker_timerheap_packed_count_total|cats_effect_runtime_wstp_worker_poller_operation_outstanding_count|cats_effect_runtime_wstp_worker_poller_operation_count_total\"}, job)",
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "current" : {
+        "selected" : true,
+        "text" : "All",
+        "value" : "$__all"
+      },
+      "multi" : true,
+      "allowCustomValue" : true,
+      "refresh" : 2,
+      "sort" : 1,
+      "includeAll" : true,
+      "allValue" : ".*",
+      "auto" : false,
+      "auto_min" : "10s",
+      "auto_count" : 30,
+      "definition" : "label_values({__name__=~\"cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds|cats_effect_runtime_cpu_starvation_count_total|cats_effect_runtime_wstp_compute_thread_count|cats_effect_runtime_wstp_compute_thread_active_count|cats_effect_runtime_wstp_compute_thread_blocked_count|cats_effect_runtime_wstp_compute_fiber_suspended_count|cats_effect_runtime_cpu_starvation_clock_drift_max_milliseconds|cats_effect_runtime_wstp_compute_thread_searching_count|cats_effect_runtime_wstp_compute_fiber_enqueued_count|cats_effect_runtime_wstp_worker_thread_event_count_total|cats_effect_runtime_wstp_worker_thread_idle_duration_nanoseconds_total|cats_effect_runtime_wstp_worker_localqueue_fiber_enqueued_count|cats_effect_runtime_wstp_worker_localqueue_fiber_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_stolen_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_steal_attempt_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_spillover_count_total|cats_effect_runtime_wstp_worker_timerheap_next_due_nanoseconds|cats_effect_runtime_wstp_worker_timerheap_outstanding_count|cats_effect_runtime_wstp_worker_timerheap_timer_count_total|cats_effect_runtime_wstp_worker_timerheap_packed_count_total|cats_effect_runtime_wstp_worker_poller_operation_outstanding_count|cats_effect_runtime_wstp_worker_poller_operation_count_total\"}, job)"
+    }, {
+      "type" : "query",
+      "name" : "instance",
+      "label" : "instance",
+      "skipUrlSync" : false,
+      "query" : "label_values({__name__=~\"cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds|cats_effect_runtime_cpu_starvation_count_total|cats_effect_runtime_wstp_compute_thread_count|cats_effect_runtime_wstp_compute_thread_active_count|cats_effect_runtime_wstp_compute_thread_blocked_count|cats_effect_runtime_wstp_compute_fiber_suspended_count|cats_effect_runtime_cpu_starvation_clock_drift_max_milliseconds|cats_effect_runtime_wstp_compute_thread_searching_count|cats_effect_runtime_wstp_compute_fiber_enqueued_count|cats_effect_runtime_wstp_worker_thread_event_count_total|cats_effect_runtime_wstp_worker_thread_idle_duration_nanoseconds_total|cats_effect_runtime_wstp_worker_localqueue_fiber_enqueued_count|cats_effect_runtime_wstp_worker_localqueue_fiber_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_stolen_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_steal_attempt_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_spillover_count_total|cats_effect_runtime_wstp_worker_timerheap_next_due_nanoseconds|cats_effect_runtime_wstp_worker_timerheap_outstanding_count|cats_effect_runtime_wstp_worker_timerheap_timer_count_total|cats_effect_runtime_wstp_worker_timerheap_packed_count_total|cats_effect_runtime_wstp_worker_poller_operation_outstanding_count|cats_effect_runtime_wstp_worker_poller_operation_count_total\",job=~\"$job\"}, instance)",
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "current" : {
+        "selected" : true,
+        "text" : "All",
+        "value" : "$__all"
+      },
+      "multi" : true,
+      "allowCustomValue" : true,
+      "refresh" : 2,
+      "sort" : 1,
+      "includeAll" : true,
+      "allValue" : ".*",
+      "auto" : false,
+      "auto_min" : "10s",
+      "auto_count" : 30,
+      "definition" : "label_values({__name__=~\"cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds|cats_effect_runtime_cpu_starvation_count_total|cats_effect_runtime_wstp_compute_thread_count|cats_effect_runtime_wstp_compute_thread_active_count|cats_effect_runtime_wstp_compute_thread_blocked_count|cats_effect_runtime_wstp_compute_fiber_suspended_count|cats_effect_runtime_cpu_starvation_clock_drift_max_milliseconds|cats_effect_runtime_wstp_compute_thread_searching_count|cats_effect_runtime_wstp_compute_fiber_enqueued_count|cats_effect_runtime_wstp_worker_thread_event_count_total|cats_effect_runtime_wstp_worker_thread_idle_duration_nanoseconds_total|cats_effect_runtime_wstp_worker_localqueue_fiber_enqueued_count|cats_effect_runtime_wstp_worker_localqueue_fiber_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_stolen_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_steal_attempt_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_spillover_count_total|cats_effect_runtime_wstp_worker_timerheap_next_due_nanoseconds|cats_effect_runtime_wstp_worker_timerheap_outstanding_count|cats_effect_runtime_wstp_worker_timerheap_timer_count_total|cats_effect_runtime_wstp_worker_timerheap_packed_count_total|cats_effect_runtime_wstp_worker_poller_operation_outstanding_count|cats_effect_runtime_wstp_worker_poller_operation_count_total\",job=~\"$job\"}, instance)"
+    }, {
+      "type" : "query",
+      "name" : "pool_id",
+      "label" : "pool.id",
+      "skipUrlSync" : false,
+      "query" : "label_values({__name__=~\"cats_effect_runtime_wstp_compute_thread_count|cats_effect_runtime_wstp_compute_thread_active_count|cats_effect_runtime_wstp_compute_thread_blocked_count|cats_effect_runtime_wstp_compute_fiber_suspended_count|cats_effect_runtime_wstp_compute_thread_searching_count|cats_effect_runtime_wstp_compute_fiber_enqueued_count|cats_effect_runtime_wstp_worker_thread_event_count_total|cats_effect_runtime_wstp_worker_thread_idle_duration_nanoseconds_total|cats_effect_runtime_wstp_worker_localqueue_fiber_enqueued_count|cats_effect_runtime_wstp_worker_localqueue_fiber_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_stolen_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_steal_attempt_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_spillover_count_total|cats_effect_runtime_wstp_worker_timerheap_next_due_nanoseconds|cats_effect_runtime_wstp_worker_timerheap_outstanding_count|cats_effect_runtime_wstp_worker_timerheap_timer_count_total|cats_effect_runtime_wstp_worker_timerheap_packed_count_total|cats_effect_runtime_wstp_worker_poller_operation_outstanding_count|cats_effect_runtime_wstp_worker_poller_operation_count_total\",job=~\"$job\",instance=~\"$instance\"}, pool_id)",
+      "datasource" : {
+        "type" : "prometheus",
+        "uid" : "prometheus"
+      },
+      "current" : {
+        "selected" : true,
+        "text" : "All",
+        "value" : "$__all"
+      },
+      "multi" : true,
+      "allowCustomValue" : true,
+      "refresh" : 2,
+      "sort" : 1,
+      "includeAll" : true,
+      "allValue" : ".*",
+      "auto" : false,
+      "auto_min" : "10s",
+      "auto_count" : 30,
+      "definition" : "label_values({__name__=~\"cats_effect_runtime_wstp_compute_thread_count|cats_effect_runtime_wstp_compute_thread_active_count|cats_effect_runtime_wstp_compute_thread_blocked_count|cats_effect_runtime_wstp_compute_fiber_suspended_count|cats_effect_runtime_wstp_compute_thread_searching_count|cats_effect_runtime_wstp_compute_fiber_enqueued_count|cats_effect_runtime_wstp_worker_thread_event_count_total|cats_effect_runtime_wstp_worker_thread_idle_duration_nanoseconds_total|cats_effect_runtime_wstp_worker_localqueue_fiber_enqueued_count|cats_effect_runtime_wstp_worker_localqueue_fiber_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_stolen_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_steal_attempt_count_total|cats_effect_runtime_wstp_worker_localqueue_fiber_spillover_count_total|cats_effect_runtime_wstp_worker_timerheap_next_due_nanoseconds|cats_effect_runtime_wstp_worker_timerheap_outstanding_count|cats_effect_runtime_wstp_worker_timerheap_timer_count_total|cats_effect_runtime_wstp_worker_timerheap_packed_count_total|cats_effect_runtime_wstp_worker_poller_operation_outstanding_count|cats_effect_runtime_wstp_worker_poller_operation_count_total\",job=~\"$job\",instance=~\"$instance\"}, pool_id)"
+    } ]
+  },
+  "annotations" : { }
+}

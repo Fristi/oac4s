@@ -6,8 +6,8 @@ a dashboard are defined over the same metric definitions and applied to Grafana 
 | Module                | What                                                                                       |
 |-----------------------|--------------------------------------------------------------------------------------------|
 | `exampleMetrics`      | `HttpRequestDuration` (histogram, s), `GeneratorPower` (histogram, kW), `GeneratorTemperature` (gauge, Cel), `UnprocessedMails` (up-down counter) |
-| `exampleServer`       | `GET /generator` records a random power reading and temperature, `GET /mails` adds unprocessed mails, `GET /mails/process` processes some; `GET /weather` fetches the current weather of six cities in parallel from open-meteo.com; all are timed into `HttpRequestDuration`. Also exports JVM runtime metrics (OpenTelemetry runtime-telemetry) and keypool metrics of the open-meteo client pool (keypool-otel4s) |
-| `exampleMonitoring`   | `ExampleAlerts`, `ExampleDashboard`, plus the [JVM and keypool blocks](../blocks/README.md) with their defaults; `sbt grafanaGenerate` renders them into `grafana/generated/` |
+| `exampleServer`       | `GET /generator` records a random power reading and temperature, `GET /mails` adds unprocessed mails, `GET /mails/process` processes some; `GET /weather` fetches the current weather of six cities in parallel from open-meteo.com; all are timed into `HttpRequestDuration`. Also exports JVM runtime metrics (OpenTelemetry runtime-telemetry), Cats Effect runtime metrics (otel4s `IORuntimeMetrics`) and keypool metrics of the open-meteo client pool (keypool-otel4s) |
+| `exampleMonitoring`   | `ExampleAlerts`, `ExampleDashboard`, plus the [JVM, keypool and Cats Effect blocks](../blocks/README.md) with their defaults; `sbt grafanaGenerate` renders them into `grafana/generated/` |
 
 ## Run
 
@@ -19,7 +19,7 @@ while true; do curl -s localhost:8080/generator; curl -s localhost:8080/mails; c
 ```
 
 Open http://localhost:3000, folder *oac4s example*. Folder *oac4s example JVM* has the JVM dashboard and alerts for
-the server, *oac4s example keypool* those of its open-meteo client pool. At this rate the latency, generator power
+the server, *oac4s example keypool* those of its open-meteo client pool, *oac4s example Cats Effect* those of its Cats Effect runtime. At this rate the latency, generator power
 and temperature warnings and the unprocessed mails alerts fire after a minute or two. Add `curl -s localhost:8080/mails/process;` to the loop and
 the mail backlog stops growing.
 

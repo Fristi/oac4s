@@ -11,6 +11,9 @@ project, so you can take only what you need: the metrics with your own alerts, o
 | `blocksKeypoolMetrics`   | `blocks/keypool-metrics`   | `KeypoolResourceCount`, `KeypoolAcquireDuration`, ...: generated from YAML matching keypool-otel4s |
 | `blocksKeypoolAlerts`    | `blocks/keypool-alerts`    | `KeypoolAlerts.from(KeypoolAlertsConfig(...))`, depends on `blocksKeypoolMetrics` |
 | `blocksKeypoolDashboard` | `blocks/keypool-dashboard` | `KeypoolDashboard.from(KeypoolDashboardConfig(...))`, depends on `blocksKeypoolMetrics` |
+| `blocksCatsEffectMetrics`   | `blocks/cats-effect-metrics`   | `CatsEffectRuntimeCpuStarvationCount`, `CatsEffectRuntimeWstpComputeThreadCount`, ...: generated from YAML matching otel4s `IORuntimeMetrics` |
+| `blocksCatsEffectAlerts`    | `blocks/cats-effect-alerts`    | `CatsEffectAlerts.from(CatsEffectAlertsConfig(...))`, depends on `blocksCatsEffectMetrics` |
+| `blocksCatsEffectDashboard` | `blocks/cats-effect-dashboard` | `CatsEffectDashboard.from(CatsEffectDashboardConfig(...))`, depends on `blocksCatsEffectMetrics` |
 
 ## JVM
 
@@ -129,6 +132,60 @@ val dashboard = KeypoolDashboard.unsafeFrom(KeypoolDashboardConfig(alerts = aler
 
 Rows: Overview, Resources (by state, pending), Acquire (p50/p99, heatmap, creates), Usage (borrows/s, use time,
 heatmap) and Destroyed (by reason). Variables: `job`, `instance`, `pool_name`.
+
+## Cats Effect
+
+The metrics match what otel4s' [`IORuntimeMetrics`](https://typelevel.org/otel4s/instrumentation/metrics-cats-effect-io-runtime.html)
+(`otel4s-instrumentation-metrics` 1.2.0) exports with `IORuntimeMetrics.Config.default`, in an `IOApp`:
+
+```scala
+OtelJava.autoConfigured[IO]()
+  .flatTap(otel => IORuntimeMetrics.register[IO](runtime.metrics, IORuntimeMetrics.Config.default)(using summon, otel.meterProvider))
+  .use(otel => ...)
+```
+
+| Metrics (`cats.effect.runtime.` + ...)              | Instruments                         | Labels                                  |
+|-----------------------------------------------------|-------------------------------------|-----------------------------------------|
+| `cpu.starvation.count`, `cpu.starvation.clock.drift.{current,max}` | counter, gauges (ms)  |                                         |
+| `wstp.compute.thread.*`, `wstp.compute.fiber.*`     | gauges                              | `pool.id`                               |
+| `wstp.worker.thread.{event.count,idle.duration}`    | counters (`idle.duration` in ns)    | `pool.id`, `worker.index`, `thread.event` |
+| `wstp.worker.localqueue.fiber.*`                    | up-down counter (`enqueued.count`), counters | `pool.id`, `worker.index`      |
+| `wstp.worker.timerheap.*`                           | up-down counter, counters, gauge (`next.due`, ns) | `pool.id`, `worker.index`, `timer.state` |
+| `wstp.worker.poller.operation.*`                    | up-down counter, counter            | `pool.id`, `worker.index`, `poller.operation`, `poller.operation.status` |
+
+otel4s publishes no semantic convention model, so `cats-effect-metrics/semconv/` holds hand-written YAML, like
+keypool's. `worker.index` is an int in otel4s but a string label here. Every metric also gets open `job` and
+`instance` labels. The work-stealing pool metrics exist on the JVM and Native only.
+
+### Alerts
+
+```scala
+val alerts = CatsEffectAlerts.unsafeFrom()                           // defaults
+val tuned  = CatsEffectAlerts.unsafeFrom(CatsEffectAlertsConfig(
+  clockDrift      = Some(AlertSettings(critical = 500, warning = Some(50))),
+  suspendedFibers = Some(AlertSettings.SuspendedFibers)              // enabled
+))
+```
+
+| Alert                          | Signal                                          | Default                         |
+|--------------------------------|-------------------------------------------------|---------------------------------|
+| `cats-effect-cpu-starvation`   | `cpu.starvation.count` events in the window     | warn 1, crit 10, 10m, no pending |
+| `cats-effect-clock-drift`      | max `cpu.starvation.clock.drift.current`, ms    | warn 100, crit 1000, 5m         |
+| `cats-effect-blocked-threads`  | average `wstp.compute.thread.blocked.count`     | off                             |
+| `cats-effect-suspended-fibers` | average `wstp.compute.fiber.suspended.count`    | off                             |
+
+Alerts group by `job` and `instance`. The CPU starvation metrics have no `pool.id`, so it can't be a `groupBy` key.
+100 ms is Cats Effect's default starvation threshold.
+
+### Dashboard
+
+```scala
+val dashboard = CatsEffectDashboard.unsafeFrom(CatsEffectDashboardConfig(alerts = alerts.all))
+```
+
+Rows: Overview, CPU starvation, Compute pool, Worker threads, Local queues, Timer heaps and Pollers, after Grafana
+dashboard [21487](https://grafana.com/grafana/dashboards/21487). Variables: `job`, `instance`, `pool_id`; add
+`CatsEffectAttributes.WorkerIndex` to filter by worker. Each widget ignores the variables its metrics don't declare.
 
 ## sbt-oac4s-semconv
 

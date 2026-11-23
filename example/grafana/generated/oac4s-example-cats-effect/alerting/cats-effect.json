@@ -1,0 +1,244 @@
+{
+  "folderUid" : "oac4s-example-cats-effect",
+  "interval" : 60,
+  "rules" : [ {
+    "annotations" : {
+      "summary" : "Cats Effect CPU starvation events",
+      "threshold" : "1.0"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "sum by (job, instance) (increase(cats_effect_runtime_cpu_starvation_count_total[10m]))",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 600,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 1.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 600,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-cats-effect",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "cats-effect-cpu-starvation"
+    },
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "cats-effect",
+    "title" : "cats-effect-cpu-starvation warning",
+    "uid" : "cats-effect-cpu-starvation-warning"
+  }, {
+    "annotations" : {
+      "summary" : "Cats Effect CPU starvation events",
+      "threshold" : "10.0"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "sum by (job, instance) (increase(cats_effect_runtime_cpu_starvation_count_total[10m]))",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 600,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 10.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 600,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-cats-effect",
+    "for" : "0s",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "cats-effect-cpu-starvation"
+    },
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "cats-effect",
+    "title" : "cats-effect-cpu-starvation critical",
+    "uid" : "cats-effect-cpu-starvation-critical"
+  }, {
+    "annotations" : {
+      "summary" : "Cats Effect max clock drift of the starvation checker (ms)",
+      "threshold" : "100.0 ms"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "max by (job, instance) (max_over_time(cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds[5m])) and on(job, instance) (count by (job, instance) (last_over_time(cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds[5m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 100.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-cats-effect",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "warning",
+      "alert_id" : "cats-effect-clock-drift"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "cats-effect",
+    "title" : "cats-effect-clock-drift warning",
+    "uid" : "cats-effect-clock-drift-warning"
+  }, {
+    "annotations" : {
+      "summary" : "Cats Effect max clock drift of the starvation checker (ms)",
+      "threshold" : "1000.0 ms"
+    },
+    "condition" : "B",
+    "data" : [ {
+      "datasourceUid" : "prometheus",
+      "model" : {
+        "datasource" : {
+          "type" : "prometheus",
+          "uid" : "prometheus"
+        },
+        "expr" : "max by (job, instance) (max_over_time(cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds[5m])) and on(job, instance) (count by (job, instance) (last_over_time(cats_effect_runtime_cpu_starvation_clock_drift_current_milliseconds[5m])) > 0)",
+        "instant" : true,
+        "range" : false,
+        "refId" : "A"
+      },
+      "refId" : "A",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    }, {
+      "datasourceUid" : "__expr__",
+      "model" : {
+        "expression" : "A",
+        "refId" : "B",
+        "conditions" : [ {
+          "evaluator" : {
+            "params" : [ 1000.0 ],
+            "type" : "gt"
+          }
+        } ],
+        "type" : "threshold",
+        "datasource" : {
+          "type" : "__expr__",
+          "uid" : "__expr__"
+        }
+      },
+      "refId" : "B",
+      "relativeTimeRange" : {
+        "from" : 300,
+        "to" : 0
+      }
+    } ],
+    "execErrState" : "Error",
+    "folderUID" : "oac4s-example-cats-effect",
+    "for" : "5m",
+    "labels" : {
+      "severity" : "critical",
+      "alert_id" : "cats-effect-clock-drift"
+    },
+    "missingSeriesEvalsToResolve" : 1,
+    "noDataState" : "OK",
+    "orgID" : 0,
+    "provenance" : null,
+    "ruleGroup" : "cats-effect",
+    "title" : "cats-effect-clock-drift critical",
+    "uid" : "cats-effect-clock-drift-critical"
+  } ],
+  "title" : "cats-effect"
+}
