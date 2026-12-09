@@ -1,0 +1,8 @@
+# Local lgtm from example/docker-compose.yml; its admin credentials are pinned there. Local only.
+config:
+  grafana:url: http://localhost:3000
+  grafana:auth: admin:admin
+  oac4s-example-grafana:telegramBotToken:
+    secure: v1:mUw2dDwXW4Xu305W:uheBK1JpHu9MVtNHexutGFCRkqaVt9UbYBBdJ+jy5ptt7Nu8X8H32VHDJZVQZTRVhwDpBJA6Kve2oRY3rvs=
+  oac4s-example-grafana:telegramChatId: "9044000960"
+encryptionsalt: v1:qR7DgSxjByQ=:v1:NAQTnMzqie0PQHoJ:m2Yjj5wYcFpRH2tWpXdHG6cfEL+0+g==

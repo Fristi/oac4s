@@ -12,6 +12,8 @@ val grafanaSdkVersion     = "v0.0.22"
 val datadogClientVersion  = "2.62.0"
 val http4sVersion         = "0.23.38"
 val keypoolVersion        = "0.4.12" // first with the otel4s module
+val besomVersion          = "0.5.2"
+val besomGrafanaVersion   = "0.19.2-core.0.5" // pulumiverse/grafana provider 0.19.2, built for besom core 0.5
 val munitCatsEffect       ="org.typelevel" %% "munit-cats-effect" % "2.1.0" % Test
 
 /** Test dependencies for suites running against grafana/otel-lgtm. */
@@ -27,7 +29,7 @@ val grafanaE2ETestDeps = Seq(
 )
 
 lazy val root = (project in file("."))
-  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsConformance, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, blocksJvmMetrics, blocksJvmAlerts, blocksJvmDashboard, blocksKeypoolMetrics, blocksKeypoolAlerts, blocksKeypoolDashboard, blocksCatsEffectMetrics, blocksCatsEffectAlerts, blocksCatsEffectDashboard, exampleMetrics, exampleServer, exampleMonitoring)
+  .aggregate(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsConformance, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, grafanaBesom, blocksJvmMetrics, blocksJvmAlerts, blocksJvmDashboard, blocksKeypoolMetrics, blocksKeypoolAlerts, blocksKeypoolDashboard, blocksCatsEffectMetrics, blocksCatsEffectAlerts, blocksCatsEffectDashboard, exampleMetrics, exampleServer, exampleMonitoring, examplePulumi)
 
 lazy val core = (project in file("modules/core"))
   .settings(libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test)
@@ -179,6 +181,18 @@ lazy val grafanaProvisioner = (project in file("modules/grafana-provisioner"))
     run / baseDirectory := (ThisBuild / baseDirectory).value
   )
 
+/** Provisions folders, dashboards and alert rule groups with Pulumi through Besom: ownership from Pulumi state. */
+lazy val grafanaBesom = (project in file("modules/grafana-besom"))
+  .dependsOn(grafana, alertsGrafana % "compile->compile;test->test", dashboardsGrafana)
+  .settings(
+    libraryDependencies ++= Seq(
+      "org.virtuslab" %% "besom-core"    % besomVersion,
+      "org.virtuslab" %% "besom-grafana" % besomGrafanaVersion,
+      "org.scalameta" %% "munit"         % "1.1.0"   % Test,
+      "io.circe"      %% "circe-parser"  % "0.14.14" % Test
+    )
+  )
+
 // ---------------------------------------------------------------------------------------------------------------
 // Runnable example, see example/README.md
 
@@ -233,6 +247,16 @@ lazy val exampleMonitoring = (project in file("example/monitoring"))
     Test / baseDirectory := (ThisBuild / baseDirectory).value,
     // On the test classpath so editing the lock dir re-runs the golden test under sbt 2's incremental `test`.
     Test / unmanagedResourceDirectories += (ThisBuild / baseDirectory).value / "example/grafana/generated"
+  )
+
+/** Pulumi program provisioning the example's folders, dashboards and alerts, see example/pulumi/README.md. */
+lazy val examplePulumi = (project in file("example/pulumi"))
+  .dependsOn(exampleMonitoring, grafanaBesom)
+  .settings(
+    exampleSettings,
+    libraryDependencies += "org.scalameta" %% "munit" % "1.1.0" % Test,
+    // Forked so the Pulumi engine's env vars (set on sbt by Besom's language host) reach the program.
+    run / fork := true
   )
 
 /** Local lgtm from example/docker-compose.yml; its admin credentials are pinned there. */

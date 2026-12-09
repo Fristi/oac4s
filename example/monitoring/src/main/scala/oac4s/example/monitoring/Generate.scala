@@ -29,9 +29,9 @@ object ExampleGrafana:
   private val keypoolRules     = GrafanaAlertRenderer.unsafeFrom(datasource, folderUid = keypoolFolder.uid, interval = 1.minute)
   private val catsEffectRules  = GrafanaAlertRenderer.unsafeFrom(datasource, folderUid = catsEffectFolder.uid, interval = 1.minute)
   private val dashboards       = GrafanaDashboardRenderer(datasource)
-  private val jvmAlerts        = JvmAlerts.unsafeFrom()
-  private val keypoolAlerts    = KeypoolAlerts.unsafeFrom()
-  private val catsEffectAlerts = CatsEffectAlerts.unsafeFrom()
+  val jvmAlerts               = JvmAlerts.unsafeFrom()
+  val keypoolAlerts           = KeypoolAlerts.unsafeFrom()
+  val catsEffectAlerts        = CatsEffectAlerts.unsafeFrom()
 
   val manifest: Manifest = Manifest.unsafeFrom(List(
     FolderResources(

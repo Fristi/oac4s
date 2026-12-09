@@ -51,6 +51,9 @@ GRAFANA_TOKEN=... sbt "grafanaProvisioner/run --dir example/grafana/generated --
 
 Credentials: `--token` / `GRAFANA_TOKEN` win over `--user` + `--password` / `GRAFANA_USER` + `GRAFANA_PASSWORD`.
 
+Prefer Pulumi state over the lock dir and tags? [`pulumi/`](pulumi/README.md) provisions the same resources with
+Besom.
+
 ## Does it overwrite?
 
 Yes. The lock dir is the source of truth:

@@ -1,0 +1,5 @@
+name: oac4s-example-grafana
+description: The oac4s example's Grafana folders, dashboards and alert rule groups, provisioned with Besom
+runtime: scala
+# The program is the `examplePulumi` module of the root sbt build; select it with BESOM_SBT_MODULE=examplePulumi.
+main: ../../
