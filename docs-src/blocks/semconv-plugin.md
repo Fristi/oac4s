@@ -1,0 +1,286 @@
+# sbt-oac4s-semconv
+
+sbt-oac4s-semconv generates oac4s metric definitions from
+[OpenTelemetry semantic convention](https://github.com/open-telemetry/semantic-conventions/tree/main/model) YAML.
+All three [block](/blocks/overview) metrics projects are built with it: JVM from the vendored upstream model,
+keypool and Cats Effect from hand-written YAML in the same format.
+
+## 1. Add the plugin
+
+The plugin lives in `sbt-oac4s-semconv/` (organization `oac4s`, name `sbt-oac4s-semconv`). The oac4s build loads
+it from source in `project/plugins.sbt`:
+
+```scala
+// project/plugins.sbt
+lazy val root = (project in file(".")).dependsOn(RootProject(file("../sbt-oac4s-semconv")))
+```
+
+## 2. Enable it on a project
+
+Enable `Oac4sSemconvPlugin` on a project that depends on oac4s `core`, and point it at the YAML:
+
+```scala
+lazy val jvmMetrics = (project in file("jvm-metrics"))
+  .enablePlugins(oac4s.semconv.Oac4sSemconvPlugin)
+  .dependsOn(core)
+  .settings(
+    semconvSources              := Seq("metrics.yaml", "registry.yaml").map(baseDirectory.value / "semconv" / _),
+    semconvPackage              := "com.example.jvm",
+    semconvPrefix               := "Jvm",                // JvmAttributes, JvmMetrics
+    semconvStripAttributePrefix := "jvm.",               // JvmAttributes.MemoryType, JvmMemoryUsed.memoryType
+    semconvHistogramBuckets     := Map("jvm.gc.duration" -> Seq(0.01, 0.1, 1, 10)),
+    semconvExtraLabels          := Seq("job", "instance")
+  )
+```
+
+The generator runs as a source generator on every compile (`semconvGenerate`) and writes
+`Compile / sourceManaged / oac4s-semconv / <prefix>Metrics.scala`. It only rewrites the file when the output
+changes, so an unchanged model doesn't trigger recompilation.
+
+## Settings
+
+| Setting                       | Type                       | Default                                             | Effect                                          |
+|-------------------------------|----------------------------|-----------------------------------------------------|-------------------------------------------------|
+| `semconvSources`              | `Seq[File]`                | `Nil` (must be set)                                 | YAML files; `ref`s and `extends` resolve across all of them |
+| `semconvPackage`              | `String`                   | none (must be set)                                  | package of the generated file                   |
+| `semconvPrefix`               | `String`                   | `"Semconv"`                                         | names `<prefix>Attributes`, `<prefix>Metrics` and the file |
+| `semconvStripAttributePrefix` | `String`                   | `""`                                                | left off attribute ids when naming label keys and labels |
+| `semconvStability`            | `Set[String]`              | `Set("stable", "release_candidate")`                | metrics and attributes kept; without a `stability` they pass |
+| `semconvRequirementLevels`    | `Set[String]`              | `Set("required", "conditionally_required", "recommended")` | attributes that become labels (all but `opt_in`) |
+| `semconvHistogramBuckets`     | `Map[String, Seq[Double]]` | `Map.empty`                                         | bucket boundaries per histogram metric name; required for every histogram |
+| `semconvExtraLabels`          | `Seq[String]`              | `Nil`                                               | open `String` labels added to every metric, e.g. `job`, `instance` |
+| `semconvMetrics`              | `Option[Set[String]]`      | `None`: all                                         | only generate these metric names                |
+| `semconvGenerate`             | task                       |                                                     | generates the file; wired into `Compile / sourceGenerators` |
+
+The blocks set `semconvExtraLabels := Seq("job", "instance")`: Prometheus' OTLP translation turns `service.name`
+(and namespace) into `job` and `service.instance.id` into `instance`, so every series has them. The YAML has no
+bucket advice, so histograms take their boundaries from the instrumentation, e.g. keypool's
+`Otel4sMetrics.Config.Defaults.histogramBucketBoundaries` for all three of its duration histograms.
+
+## What gets generated
+
+One file with:
+
+- an enum deriving `LabelCodec` per enum attribute, a `LabelKey[String]` or `LabelKey[Boolean]` for string and
+  boolean attributes
+- `<prefix>Attributes` with the shared label keys, so signals across metrics can group and filter by them
+- one object per metric extending `CounterDef`, `GaugeDef`, `UpDownCounterDef` or `HistogramDef`, declaring its labels
+  with `label(key)`, its `brief` and `note` as scaladoc
+- `<prefix>Metrics.all: List[MetricDef[?]]`
+
+An excerpt of the keypool block's generated file
+(`target/out/jvm/scala-3.9.0/blockskeypoolmetrics/src_managed/main/oac4s-semconv/KeypoolMetrics.scala`):
+
+```scala
+// Generated by sbt-oac4s-semconv from blocks/keypool-metrics/semconv/metrics.yaml, blocks/keypool-metrics/semconv/registry.yaml. Do not edit.
+package oac4s.blocks.keypool.metrics
+
+import oac4s.{Buckets, CounterDef, GaugeDef, HistogramDef, LabelCodec, LabelKey, MetricDef, StringValued, UpDownCounterDef, ValueKind}
+
+/** State of the pooled resources. */
+enum KeypoolResourceState(val labelValue: String) extends StringValued derives LabelCodec:
+  /** Resources in the pool, waiting to be borrowed. */
+  case Idle extends KeypoolResourceState("idle")
+  /** Resources borrowed from the pool. */
+  case Used extends KeypoolResourceState("used")
+
+/** Label keys shared by the Keypool metrics: group or filter signals across metrics by them. */
+object KeypoolAttributes:
+  /** Name of the pool. */
+  val PoolName: LabelKey[String] = LabelKey("pool.name")
+
+  /** State of the pooled resources. */
+  val ResourceState: LabelKey[KeypoolResourceState] = LabelKey("keypool.resource.state")
+
+  /** `job`, added to every metric. */
+  val Job: LabelKey[String] = LabelKey("job")
+
+  /** `instance`, added to every metric. */
+  val Instance: LabelKey[String] = LabelKey("instance")
+
+/** The number of resources currently in the pool, by state.
+  *
+  * Instrument: `updowncounter`, unit: `{resource}`, stability: stable.
+  */
+object KeypoolResourceCount extends UpDownCounterDef[Long]("keypool.resource.count", ValueKind.LongKind, Some("The number of resources currently in the pool, by state."), Some("{resource}")):
+  /** Name of the pool. */
+  val poolName = label(KeypoolAttributes.PoolName)
+  /** State of the pooled resources. */
+  val resourceState = label(KeypoolAttributes.ResourceState)
+  val job = label(KeypoolAttributes.Job)
+  val instance = label(KeypoolAttributes.Instance)
+
+/** The time it took to obtain a resource from the pool.
+  *
+  * Instrument: `histogram`, unit: `s`, stability: stable.
+  */
+object KeypoolAcquireDuration extends HistogramDef[Double]("keypool.acquire.duration", Buckets.unsafeFrom(ValueKind.DoubleKind)(0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0), Some("The time it took to obtain a resource from the pool."), Some("s")):
+  /** Name of the pool. */
+  val poolName = label(KeypoolAttributes.PoolName)
+  val job = label(KeypoolAttributes.Job)
+  val instance = label(KeypoolAttributes.Instance)
+```
+
+The generated objects are ordinary metric definitions:
+
+```scala mdoc
+import oac4s.blocks.keypool.metrics.*
+
+KeypoolResourceCount.name
+KeypoolResourceCount.labels.map(_.key)
+KeypoolAttributes.ResourceState.key
+```
+
+### Naming
+
+| From                                   | To                                                              | Example                                        |
+|----------------------------------------|-----------------------------------------------------------------|------------------------------------------------|
+| metric name                            | object, PascalCase of the whole name                            | `jvm.memory.used_after_last_gc` to `JvmMemoryUsedAfterLastGc` |
+| attribute id                           | key in `<prefix>Attributes`, PascalCase after stripping the prefix | `jvm.memory.type` to `JvmAttributes.MemoryType` |
+| attribute id                           | label `val`, camelCase after stripping the prefix               | `jvm.memory.type` to `JvmMemoryUsed.memoryType` |
+| enum attribute id                      | enum, PascalCase of the full id (not stripped, not prefixed)    | `jvm.memory.type` to `JvmMemoryType`, `thread.event` to `ThreadEvent` |
+| enum member `id`                       | case, PascalCase; the member `value` is the label value         | `timed_waiting` to `JvmThreadState.TimedWaiting` |
+
+Words split on any non-alphanumeric character; a leading digit gets an `N` prefix. A label `val` that would shadow a
+`MetricDef` member or a Scala keyword (`name`, `kind`, `type`, `labels`, ...) gets a `Label` suffix: `typeLabel`.
+The prefix is only stripped where an id starts with it, so keypool's `pool.name` stays `PoolName`.
+
+### Value types
+
+`annotations.code_generation.metric_value_type` (`int` or `double`) picks `Long` or `Double`. Without it, counters
+and up-down counters are `Long`, gauges and histograms `Double`. Int histograms need whole bucket boundaries and
+render them as `Long`.
+
+### What is left out
+
+- deprecated metrics (with a `deprecated` key) and deprecated enum members
+- metrics and attributes whose `stability` is not in `semconvStability`
+- attributes whose requirement level is not in `semconvRequirementLevels`; that is how the JVM block drops the
+  opt-in `jvm.gc.cause`
+- metrics not in `semconvMetrics`, when set
+
+## YAML conventions
+
+The parser reads the `groups:` format of the semantic-conventions `model/` directory:
+
+| Key                                  | Where           | Meaning                                                                 |
+|--------------------------------------|-----------------|-------------------------------------------------------------------------|
+| `id`                                 | group           | group id, the target of `extends`                                       |
+| `type: attribute_group`              | group           | defines attributes (`attributes:` entries with `id`), or uses them      |
+| `type: metric`                       | group           | a metric; needs `metric_name` and `instrument`                          |
+| `metric_name`                        | metric          | the metric name                                                         |
+| `instrument`                         | metric          | `counter`, `gauge`, `updowncounter` or `histogram`                      |
+| `unit`, `brief`, `note`, `stability` | metric          | unit, scaladoc, filter                                                  |
+| `annotations.code_generation.metric_value_type` | metric | `int` or `double`                                                  |
+| `extends`                            | any group       | inherits the attributes of another group (recursively; own uses win)    |
+| `attributes: - id: ...`              | any group       | defines an attribute: `type` is `string`, `boolean` or `members:` (enum); `brief`, `stability` |
+| `attributes: - ref: ...`             | any group       | uses an attribute defined anywhere in `semconvSources`                  |
+| `requirement_level`                  | attribute use   | `required`, `recommended` (default), `conditionally_required: <condition>`, `opt_in` |
+| `brief`                              | attribute use   | overrides the attribute's brief on this metric                          |
+
+Only string, boolean and enum attributes can be labels. Int, double, array and template attributes are fine in the
+YAML as long as the requirement levels leave them out.
+
+## Writing your own YAML
+
+Libraries without a semantic convention model get hand-written YAML in the same format, as keypool and Cats Effect
+do (`blocks/keypool-metrics/semconv`, `blocks/cats-effect-metrics/semconv`). Put the attributes in a registry file
+and the metrics in another:
+
+```yaml
+# registry.yaml
+groups:
+  - id: registry.cache
+    type: attribute_group
+    brief: Attributes of the cache metrics.
+    attributes:
+      - id: cache.name
+        stability: stable
+        type: string
+        brief: Name of the cache.
+      - id: cache.result
+        stability: stable
+        brief: Whether the lookup found an entry.
+        type:
+          members:
+            - id: hit
+              value: 'hit'
+              stability: stable
+            - id: miss
+              value: 'miss'
+              stability: stable
+
+  - id: attributes.cache
+    type: attribute_group
+    brief: Attributes of every cache metric.
+    attributes:
+      - ref: cache.name
+        requirement_level: recommended
+```
+
+```yaml
+# metrics.yaml
+groups:
+  - id: metric.cache.lookups
+    type: metric
+    metric_name: cache.lookups
+    annotations:
+      code_generation:
+        metric_value_type: int
+    extends: attributes.cache
+    brief: "Cache lookups, by result."
+    instrument: counter
+    unit: "{lookup}"
+    stability: stable
+    attributes:
+      - ref: cache.result
+        requirement_level: required
+```
+
+```scala
+lazy val cacheMetrics = (project in file("cache-metrics"))
+  .enablePlugins(oac4s.semconv.Oac4sSemconvPlugin)
+  .dependsOn(core)
+  .settings(
+    semconvSources              := Seq("metrics.yaml", "registry.yaml").map(baseDirectory.value / "semconv" / _),
+    semconvPackage              := "com.example.cache",
+    semconvPrefix               := "Cache",
+    semconvStripAttributePrefix := "cache.",
+    semconvExtraLabels          := Seq("job", "instance")
+  )
+```
+
+This generates the enum `CacheResult` (`Hit`, `Miss`), the keys `CacheAttributes.Name`, `Result`, `Job` and
+`Instance`, and `CacheLookups` with the labels `nameLabel` (`name` is reserved), `result`, `job` and `instance`.
+Mirror what the instrumentation records exactly: an attribute it doesn't set stays empty, and an int
+attribute it does set has to be declared `string`, as Cats Effect's `worker.index` is.
+
+## Build failures
+
+The generator fails the build with `sbt-oac4s-semconv: <message>` for invalid input:
+
+| Cause                                                    | Message                                                                  |
+|----------------------------------------------------------|--------------------------------------------------------------------------|
+| `semconvPackage` not set                                 | `semconvPackage must be set`                                             |
+| `semconvSources` empty                                   | `semconvSources is empty`                                                |
+| unparsable YAML                                          | `<file>: invalid YAML: ...`                                              |
+| unknown `ref`                                            | `metric '<id>': unknown attribute ref '<ref>'`                           |
+| unknown or cyclic `extends`                              | `extends unknown group '<id>'`, `cyclic 'extends' through '<id>'`        |
+| missing `metric_name` or `instrument`, bad instrument    | `missing 'metric_name'`, `unsupported instrument 'summary'`              |
+| bad `metric_value_type`                                  | `unsupported metric_value_type '<v>'`                                    |
+| enum member without `id` or `value`, enum without members | `enum member without 'id'`, `enum attribute '<id>' has no members`      |
+| histogram without buckets                                | `histogram '<name>' needs bucket boundaries in semconvHistogramBuckets (the YAML has none)` |
+| empty, non-finite or unordered buckets                   | `bucket boundaries must not be empty`, `must be finite`, `must be strictly increasing` |
+| fractional buckets on an int histogram                   | `int histogram needs whole bucket boundaries`                            |
+| int (or other unsupported) attribute as a label          | `only string, boolean and enum attributes can be labels; leave these out with the requirement levels: <metric>: attribute '<id>' has type 'int'` |
+| two ids mapping to the same name                         | `label keys map to the same name: ...`, `labels map to the same name ...`, `members map to the same name ...` |
+| nothing left to generate                                 | `no metrics left after filtering by stability and name`                  |
+| `semconvMetrics` names that don't exist                  | `unknown metrics: <names>`                                               |
+
+## Testing the generator
+
+The plugin is its own sbt build with munit tests for the parser and renderer, including the vendored JVM model:
+
+```sh
+cd sbt-oac4s-semconv && sbt test
+```

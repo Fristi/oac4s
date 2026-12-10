@@ -349,3 +349,18 @@ lazy val blocksCatsEffectAlerts = (project in file("blocks/cats-effect-alerts"))
 lazy val blocksCatsEffectDashboard = (project in file("blocks/cats-effect-dashboard"))
   .dependsOn(blocksCatsEffectMetrics, dashboards, dashboardsGrafana % Test)
   .settings(libraryDependencies ++= Seq("org.scalameta" %% "munit" % "1.1.0" % Test, "io.circe" %% "circe-parser" % "0.14.14" % Test))
+
+// ---------------------------------------------------------------------------------------------------------------
+// Documentation site: mdoc compiles docs-src/ into docs/, VitePress builds docs/ (`npm run docs:build`)
+
+lazy val docs = (project in file("docs"))
+  .enablePlugins(MdocPlugin)
+  .dependsOn(core, context, catsEffect, catsMtl, otel4s, squants, coulomb, filter, signal, promql, grafana, alerts, alertsTestkit, alertsConformance, alertsGrafana, alertsDatadog, dashboards, dashboardsGrafana, grafanaProvisioner, blocksJvmMetrics, blocksJvmAlerts, blocksJvmDashboard, blocksKeypoolMetrics, blocksKeypoolAlerts, blocksKeypoolDashboard, blocksCatsEffectMetrics, blocksCatsEffectAlerts, blocksCatsEffectDashboard, exampleMetrics, exampleMonitoring)
+  .settings(
+    publish / skip := true,
+    mdocIn         := (ThisBuild / baseDirectory).value / "docs-src",
+    mdocOut        := baseDirectory.value,
+    mdocVariables  := Map("VERSION" -> version.value),
+    // VitePress resolves absolute links like /alerts/signals, mdoc's link checker doesn't.
+    mdocExtraArguments := Seq("--no-link-hygiene")
+  )
